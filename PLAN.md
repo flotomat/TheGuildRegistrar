@@ -1,6 +1,6 @@
 # Plan & Stand: „The Guild Registrar“
 
-Stand: 2026-11-28 · Status: **v0.6.0 veröffentlicht, 1.0.0 (Suche, Löschschutz, Dungeonrollen, Berufe, Notizen vorbereiten) im Test**
+Stand: 2026-11-29 · Status: **v1.1.0 veröffentlicht** (1.0.0: Suche, Löschschutz, Dungeonrollen, Berufe, Notizen vorbereiten; 1.1.0: Mitgliederansicht, Begleitfenster mit Aufklappen)
 
 ## Ziel
 
@@ -13,7 +13,7 @@ Stand: 2026-11-28 · Status: **v0.6.0 veröffentlicht, 1.0.0 (Suche, Löschschut
 | 1 | Discord-Namen | Optionale Namensregel (Trennzeichen + Reihenfolge `Spitzname \| Main`, `Main \| Spitzname`, beliebig). Ohne Regel funktioniert alles. Verstöße/vertauschte Teile → Hinweis. |
 | 2 | Notizen | Inhalte wie Name, Rolle, Klasse, Beruf → umfangreiche, editierbare Liste ignorierter Wörter (DE+EN). |
 | 3 | Notizquellen | Öffentliche Notiz und Offiziersnotiz, einzeln abschaltbar. |
-| 4 | Notizen schreiben | Nur lesen; Schreiben nur per Klick + Bestätigung, öffentliche und/oder Offiziersnotiz wählbar, Anhängen/Ersetzen, Vorschau. |
+| 4 | Notizen schreiben | Nur lesen. Schreiben ist in Forever der Blizzard-UI vorbehalten (seit v0.3.0 abgeschaltet); stattdessen werden Notizen vorbereitet und im Blizzard-Gildenfenster eingefügt. |
 | 5 | Twinks | Erkennung über Twink-Ränge (einstellbar) und/oder Notiz-Muster (einstellbar); werden dem Discord-Mitglied des Mains zugeordnet. |
 | 6 | Twinks & Ränge | Werden wie der Main geprüft; Option „Twink-Ränge sind für Twinks in Ordnung“ (Standard an). |
 | 7 | Rang-Abgleich | Mapping Discord-Rolle → Gildenrang; höchste Rolle nach Discord-Reihenfolge zählt. |
@@ -55,9 +55,9 @@ Normalisierung (Umlaute doppelt: ä→a und ä→ae, Emojis/Symbole weg, CamelCa
 
 1. TOC-Interface `16001` mit `/dump (select(4, GetBuildInfo()))` verifizieren.
 2. Optik der Fenster (Positionen, Schriftgrößen) im echten Client.
-3. Schreiben von Notizen (`C_GuildInfo.SetNote` bzw. Fallback) mit echter Gilde.
+3. ~~Schreiben von Notizen mit echter Gilde~~ (geklärt: in Forever für Addons gesperrt, siehe Erkenntnisse unten).
 4. Echte Discord-Daten des eigenen Servers; danach ggf. Gewichte/Schwellwerte nachjustieren.
-5. CurseForge-Projekt anlegen, `## X-Curse-Project-ID` in die TOC eintragen, API-Token als GitHub-Secret `CF_API_KEY` hinterlegen.
+5. ~~CurseForge-Projekt anlegen, `## X-Curse-Project-ID` in die TOC eintragen~~ (erledigt: 1829301), API-Token als GitHub-Secret `CF_API_KEY` hinterlegen.
 
 ## Erweiterungen (Plan vom 2026-11-28)
 

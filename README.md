@@ -1,18 +1,28 @@
 # The Guild Registrar
 
 **A World of Warcraft: Forever addon that compares your Discord member list with your guild roster.**
-It shows who belongs to whom, how certain each match is, who is missing on which side, and whether Discord roles and guild ranks fit together. For every entry it says what should probably be changed - guild rank, alt/twink status, guild note, Discord name or assignment - so officers know exactly what to fix.
+It shows which Discord account each main and alt belongs to, how certain each match is, who is missing on which side, and whether Discord roles and guild ranks fit together. For every entry it says what should probably be changed - guild rank, alt/twink status, guild note, Discord name or assignment - so officers know exactly what to fix.
 
 *Deutsch: siehe [unten](#deutsch).*
 
 ---
 
+## Who is it for?
+The Guild Registrar is mainly built for guild officers, with three goals:
+- Guild members do not need any extra tools.
+- No data is shared outside the guild.
+- Officers keep track of who is who, which character belongs to which Discord account, and more information about the members such as dungeon roles and professions.
+
+---
+
 ## The idea
+
+The focus is the game itself - members should not have to use any extra tools. Still, officers need to keep track of who is who and which character belongs to which Discord account. The Guild Registrar helps with that. **The addon is built for officers, but any guild member can use it** as well: the member view gives an overview of the guild members, their mains, alts, professions and dungeon roles. The idea is that this information is publicly available in the guild notes.
 
 **Assignments should happen automatically.** Every Discord account can own several characters: one main and any number of alts. The addon finds them by itself if the guild keeps a few simple rules:
 
 1. Write the **Discord name into the officer note** (or the public note) of the main, e.g. `DC: Jens`.
-2. Mark **alts** by an alt rank or a note such as `alt of Wurstinator` / `Twink Wurstinator`. An alt without such a note is still found if its note names the Discord account.
+2. Mark **alts** by an alt rank or a note such as `alt of Wurstinator` / `Twink Wurstinator`. An alt without such a note is still found if its note names the Discord account, or if a part of the character's name matches the Discord account.
 3. Optional: a **naming rule** for Discord names, e.g. `Nickname | Main`.
 
 Which notes are read is shown above the list and can be switched there (public note, officer note, both or none).
@@ -94,9 +104,9 @@ The Guild Registrar is an independent fan project and is not affiliated with, en
 
 ## Deutsch
 
-**The Guild Registrar** gleicht die Mitgliederliste eures Discord-Servers mit der Gildenliste in WoW: Forever ab. Das Addon zeigt, wer zu wem gehört, wie sicher die Zuordnung ist (*eindeutig*, *wahrscheinlich*, *unwahrscheinlich*, *nicht zugewiesen*), wer auf welcher Seite fehlt und ob Discord-Rollen und Gildenränge zusammenpassen.
+**The Guild Registrar** gleicht die Mitgliederliste eures Discord-Servers mit der Gildenliste in WoW: Forever ab. Es ist vor allem für Offiziere gedacht: Gildenmitglieder brauchen keine zusätzlichen Programme, keine Daten verlassen die Gilde, und Offiziere behalten den Überblick, welcher Charakter zu welchem Discord-Account gehört - samt Dungeonrollen und Berufen. Nutzen kann es aber jedes Gildenmitglied (Mitgliederansicht); die Idee ist, dass diese Angaben öffentlich in den Gildennotizen stehen. Das Addon zeigt, wer zu wem gehört, wie sicher die Zuordnung ist (*eindeutig*, *wahrscheinlich*, *unwahrscheinlich*, *nicht zugewiesen*), wer auf welcher Seite fehlt und ob Discord-Rollen und Gildenränge zusammenpassen.
 
-**Die Idee:** Zuordnungen sollen automatisch passieren. Ein Discord-Account kann mehrere Charaktere haben - einen Main und beliebig viele Twinks/Alts. Das Addon findet sie selbst, wenn die Gilde ein paar einfache Regeln einhält: **Discord-Name in die Offiziersnotiz** (oder öffentliche Notiz) des Mains, z. B. `DC: Jens`; **Twinks** per Twink-Rang oder Notiz wie `Twink Wurstinator` kennzeichnen (ein Twink, dessen Notiz den Discord-Namen nennt, wird ebenfalls gefunden); optional eine **Namensregel** wie `Spitzname | Main`. Welche Notizen gelesen werden, steht über der Liste und lässt sich dort umschalten. **Die manuelle Zuweisung ist der Ausweichweg** für Einzelfälle: per Rechtsklick bestätigen (fest), lösen oder einen Charakter einem Discord-Account hinzufügen. Mit **Zuweisungen teilen** wird daraus ein Code, den andere Offiziere in ihrem Tab Import einfügen - z. B. als Textdatei in Discord.
+**Die Idee:** Zuordnungen sollen automatisch passieren. Ein Discord-Account kann mehrere Charaktere haben - einen Main und beliebig viele Twinks/Alts. Das Addon findet sie selbst, wenn die Gilde ein paar einfache Regeln einhält: **Discord-Name in die Offiziersnotiz** (oder öffentliche Notiz) des Mains, z. B. `DC: Jens`; **Twinks** per Twink-Rang oder Notiz wie `Twink Wurstinator` kennzeichnen (ein Twink, dessen Notiz den Discord-Namen nennt oder dessen Name einem Teil des Discord-Namens entspricht, wird ebenfalls gefunden); optional eine **Namensregel** wie `Spitzname | Main`. Welche Notizen gelesen werden, steht über der Liste und lässt sich dort umschalten. **Die manuelle Zuweisung ist der Ausweichweg** für Einzelfälle: per Rechtsklick bestätigen (fest), lösen oder einen Charakter einem Discord-Account hinzufügen. Mit **Zuweisungen teilen** wird daraus ein Code, den andere Offiziere in ihrem Tab Import einfügen - z. B. als Textdatei in Discord.
 
 - Vergleicht Discord-Anzeigenamen mit Charakternamen, öffentlicher Notiz und Offiziersnotiz (Umlaute, Emojis, CamelCase und fehlende Trennzeichen werden berücksichtigt). Die Ergebnisse ändern sich beim Aktualisieren der Gildenliste nicht von selbst.
 - Erkennt Twinks über Gildenrang und/oder Notiztext und ordnet sie dem Discord-Mitglied des Mains zu. Charaktere lassen sich auch von Hand als Twink eines Mains zuordnen oder als Main markieren. Twinks werden als Baum unter ihrem Main angezeigt (Klick auf **+**); ob sie „Twinks“ oder „Alts“ heißen, ist einstellbar.

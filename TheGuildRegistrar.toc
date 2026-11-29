@@ -14,7 +14,7 @@
 ## X-Curse-Project-ID: 1829301
 ## Category: Guild
 
-# Localization (add new languages here, see Locales/README.md)
+# Localization (add new languages here, see docs/translating.md)
 Locales\Locales.lua
 Locales\enUS.lua
 Locales\deDE.lua

@@ -2,6 +2,8 @@
 .vs/
 .idea/
 *.user
+*.sln
+*.slnx
 
 # Build output
 dist/
