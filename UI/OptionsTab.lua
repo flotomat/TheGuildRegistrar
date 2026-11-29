@@ -455,7 +455,66 @@ local function refreshNotes(f)
     f.Load()
 end
 
+-- Member mode: the few settings a guild member needs ----------------------------------------
+local function createMember(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    local controls = {}
+    local x, y = 8, -6
+    section(f, "OPT_SECTION_MEMBER", x, y)
+    local intro = W.Label(f, "", "GameFontDisableSmall")
+    intro:SetPoint("TOPLEFT", x + 4, y - 26)
+    intro:SetWidth(700)
+    intro:SetJustifyV("TOP")
+
+    local termLabel = W.Label(f, L.OPT_ALT_TERM, "GameFontHighlight")
+    termLabel:SetPoint("TOPLEFT", x + 4, y - 66)
+    controls.altTerm = W.Cycle(f, 100, {
+        { value = "twink", text = L.OPT_ALT_TERM_TWINK },
+        { value = "alt", text = L.OPT_ALT_TERM_ALT },
+    }, function()
+        local s = settings()
+        return s and s.altTerm or ns.DEFAULT_SETTINGS.altTerm
+    end, function(v)
+        settings().altTerm = v
+        ns.SetAltTerm(v)
+        rerun()
+    end)
+    controls.altTerm:SetPoint("LEFT", termLabel, "RIGHT", 10, 0)
+
+    controls.searchTypos = W.Check(f, L.OPT_SEARCH_TYPOS, function(_, v)
+        settings().searchTypos = v
+    end, L.OPT_SEARCH_TYPOS_TOOLTIP)
+    controls.searchTypos:SetPoint("TOPLEFT", x, y - 94)
+
+    controls.companion = W.Check(f, L.NOTES_OPT_COMPANION, function(_, v)
+        settings().notesCompanion = v
+    end, L.NOTES_OPT_COMPANION_TOOLTIP)
+    controls.companion:SetPoint("TOPLEFT", x, y - 122)
+
+    function f.Load()
+        -- an officer who switched to the member view gets another explanation
+        intro:SetText(ns.Engine.CanSwitchView() and L.OPT_MEMBER_INTRO_OFFICER or L.OPT_MEMBER_INTRO)
+        local s = settings()
+        if not s then
+            return
+        end
+        controls.altTerm.Refresh()
+        controls.searchTypos:SetChecked(s.searchTypos ~= false)
+        controls.companion:SetChecked(s.notesCompanion ~= false)
+    end
+    f.controls = controls
+    return f
+end
+
+local function refreshMember(f)
+    f.Load()
+end
+
 -- Container: sub tabs above the pages --------------------------------------------------------
+-- In member mode only the pages marked `member` are offered, otherwise only the others.
+local function pageAllowed(def)
+    return (def.member and true or false) == ns.UI.IsMemberMode()
+end
 local function createContainer(parent)
     local f = CreateFrame("Frame", nil, parent)
     f.pages, f.buttons = {}, {}
@@ -468,29 +527,45 @@ local function createContainer(parent)
     line:SetPoint("TOPLEFT", 0, -28)
     line:SetPoint("RIGHT", 0, 0)
 
-    local prev
     for _, def in ipairs(ns.UI.settingsPages) do
         local b = W.Button(f, def.title, 160, 22, function()
             f.Select(def.key)
         end)
-        if prev then
-            b:SetPoint("LEFT", prev, "RIGHT", 4, 0)
-        else
-            b:SetPoint("TOPLEFT", 4, -2)
-        end
         b.key = def.key
+        b.def = def
         f.buttons[#f.buttons + 1] = b
-        prev = b
+    end
+
+    -- the sub tab buttons of the current mode, side by side
+    local function layoutButtons()
+        local prev
+        for _, b in ipairs(f.buttons) do
+            local ok = pageAllowed(b.def)
+            b:SetShown(ok)
+            if ok then
+                b:ClearAllPoints()
+                if prev then
+                    b:SetPoint("LEFT", prev, "RIGHT", 4, 0)
+                else
+                    b:SetPoint("TOPLEFT", 4, -2)
+                end
+                prev = b
+            end
+        end
     end
 
     function f.Select(key)
-        local found
+        layoutButtons()
+        local found, first
         for _, def in ipairs(ns.UI.settingsPages) do
-            if def.key == key then
-                found = def
+            if pageAllowed(def) then
+                first = first or def
+                if def.key == key then
+                    found = def
+                end
             end
         end
-        found = found or ns.UI.settingsPages[1]
+        found = found or first
         for _, def in ipairs(ns.UI.settingsPages) do
             local page = f.pages[def.key]
             if def == found then
@@ -522,7 +597,7 @@ local function createContainer(parent)
             end
         end
         f.current = found.key
-        if ns.db then
+        if ns.db and not found.member then
             ns.db.ui.settingsPage = found.key
         end
     end
@@ -535,6 +610,7 @@ local function refreshContainer(f)
     f.Select(want or f.current or (ns.db and ns.db.ui.settingsPage) or "general")
 end
 
+ns.UI.RegisterSettingsPage({ key = "member", order = 0, member = true, title = L.SETTINGS_PAGE_MEMBER, create = createMember, refresh = refreshMember })
 ns.UI.RegisterSettingsPage({ key = "general", order = 1, title = L.SETTINGS_PAGE_GENERAL, create = createGeneral, refresh = refreshGeneral })
 ns.UI.RegisterSettingsPage({ key = "notes", order = 4, title = L.SETTINGS_PAGE_NOTES, create = createNotes, refresh = refreshNotes })
 ns.UI.RegisterTab({ key = "options", order = 4, title = L.TAB_OPTIONS, create = createContainer, refresh = refreshContainer })

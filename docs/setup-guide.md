@@ -8,7 +8,7 @@ One-time setup takes about 10 minutes. You need:
 - a PC with Windows, macOS or Linux,
 - on your Discord server: the permission **Manage Server** - or someone who has it and opens one link for you.
 
-> **You are an officer and your guild master already set up the bot?** Then you do not need your own bot: do step 1, then go straight to [Other officers](#7-other-officers).
+> **You are an officer and your guild master already set up the bot?** Then you do not need your own bot: do step 1, then go straight to [Other officers](#8-other-officers).
 
 ## 1. Download and start Peasant (helper app)
 
@@ -104,7 +104,13 @@ The **Options** tab has four sub tabs:
 
   Changing guild ranks is reserved for the Blizzard UI as well; that menu entry is greyed out.
 
-## 7. Other officers
+## 7. Guild members
+
+Members **without officer rights** can use the addon without any setup: as long as no Discord data was imported, it opens in the **member view** - the guild roster with mains and alts, dungeon roles, professions, public notes and ranks, with search and filters (e.g. "who is a tank and online?", "who is an alchemist?"). Statuses, Discord names, hints and officer actions are hidden; right-click offers whisper and copy names. Under *Options* members only find their own small page (alt term, search typos, panel at the guild window). Officer notes are only shown to ranks that may read them.
+
+The member view is only as good as your guild notes: write dungeon roles and professions into the **public note** (the default template `{roles} | {professions}` does exactly that, see *Preparing guild notes*), then every member sees them. Next to Blizzard's guild window a small panel shows the selected member's roles and professions; **Expand** opens the whole list. `/tgr demo member` shows how it looks; officers can also switch to the member view and back with the button at the top right of the window.
+
+## 8. Other officers
 
 So that not every officer needs their own bot, the guild master (or whoever set up the bot) can share it with an **invite code**. The code contains the bot token, encrypted with a password; the token itself is never shown.
 

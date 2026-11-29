@@ -8,7 +8,7 @@ Die einmalige Einrichtung dauert etwa 10 Minuten. Du brauchst:
 - einen PC mit Windows, macOS oder Linux,
 - auf eurem Discord-Server das Recht **Server verwalten** - oder jemanden, der es hat und einmal einen Link für dich öffnet.
 
-> **Du bist Offizier und dein Gildenmeister hat den Bot schon eingerichtet?** Dann brauchst du keinen eigenen Bot: Schritt 1 ausführen, danach direkt zu [Weitere Offiziere](#7-weitere-offiziere).
+> **Du bist Offizier und dein Gildenmeister hat den Bot schon eingerichtet?** Dann brauchst du keinen eigenen Bot: Schritt 1 ausführen, danach direkt zu [Weitere Offiziere](#8-weitere-offiziere).
 
 ## 1. Hilfsprogramm Peasant herunterladen und starten
 
@@ -104,7 +104,13 @@ Der Tab **Einstellungen** hat vier Unterreiter:
 
   Gildenränge ändern behält WoW: Forever ebenfalls dem Blizzard-Interface vor; der Menüpunkt ist ausgegraut.
 
-## 7. Weitere Offiziere
+## 7. Gildenmitglieder
+
+Mitglieder **ohne Offiziersrechte** können das Addon ohne Einrichtung nutzen: Solange keine Discord-Daten importiert sind, öffnet es die **Mitgliederansicht** - die Gildenliste mit Mains und Twinks, Dungeonrollen, Berufen, öffentlichen Notizen und Rängen, mit Suche und Filtern (z. B. „Wer ist Tank und online?“, „Wer ist Alchemist?“). Status, Discord-Namen, Hinweise und Offiziersaktionen sind ausgeblendet; per Rechtsklick kann man anflüstern und Namen kopieren. Unter *Einstellungen* gibt es für Mitglieder nur eine eigene kleine Seite (Twink/Alt, Tippfehler in der Suche, Begleitfenster). Offiziersnotizen sieht nur, wessen Rang sie lesen darf.
+
+Die Mitgliederansicht ist so gut wie eure Gildennotizen: Tragt Dungeonrollen und Berufe in die **öffentliche Notiz** ein (die Standardvorlage `{roles} | {professions}` macht genau das, siehe *Gildennotizen vorbereiten*), dann sieht sie jedes Mitglied. Neben dem Blizzard-Gildenfenster zeigt ein kleines Fenster Rollen und Berufe des ausgewählten Mitglieds; **Aufklappen** öffnet die ganze Liste. `/tgr demo member` zeigt, wie es aussieht; Offiziere können auch mit dem Knopf oben rechts im Fenster zur Mitgliederansicht und zurück wechseln.
+
+## 8. Weitere Offiziere
 
 Damit nicht jeder Offizier einen eigenen Bot braucht, kann der Gildenmeister (oder wer den Bot eingerichtet hat) den Bot mit einem **Einladungscode** teilen. Der Code enthält das Bot-Token, verschlüsselt mit einem Passwort; angezeigt wird das Token nie.
 

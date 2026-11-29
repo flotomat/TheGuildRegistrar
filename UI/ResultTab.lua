@@ -9,16 +9,17 @@ local L = ns.L
 local W = ns.W
 local Matcher = ns.Matcher
 
+-- `member`: width in member mode (0 = column hidden)
 local COLUMNS = {
-    { key = "expand", title = "", width = 22 },
-    { key = "status", title = "COL_STATUS", width = 100 },
-    { key = "discord", title = "COL_DISCORD", width = 160 },
-    { key = "char", title = "COL_CHARACTER", width = 160 },
-    { key = "roles", title = "COL_DUNGEON_ROLES", width = 46 },
-    { key = "profs", title = "COL_PROFESSIONS", width = 76 },
-    { key = "notes", title = "COL_NOTES", width = 162 },
-    { key = "rank", title = "COL_RANK", width = 124 },
-    { key = "hints", title = "COL_HINTS", width = 140 },
+    { key = "expand", title = "", width = 22, member = 22 },
+    { key = "status", title = "COL_STATUS", width = 100, member = 0 },
+    { key = "discord", title = "COL_DISCORD", width = 160, member = 0 },
+    { key = "char", title = "COL_CHARACTER", width = 160, member = 220 },
+    { key = "roles", title = "COL_DUNGEON_ROLES", width = 46, member = 60 },
+    { key = "profs", title = "COL_PROFESSIONS", width = 76, member = 110 },
+    { key = "notes", title = "COL_NOTES", width = 162, member = 400 },
+    { key = "rank", title = "COL_RANK", width = 124, member = 170 },
+    { key = "hints", title = "COL_HINTS", width = 140, member = 0 },
 }
 
 local ROW_HEIGHT = 20
@@ -29,6 +30,30 @@ for i, col in ipairs(COLUMNS) do
     COL_INDEX[col.key] = i
 end
 local INDENT = 18
+
+-- Member mode (no officer rights, no Discord data): the guild roster with dungeon roles and
+-- professions, without statuses, Discord names, hints and officer functions.
+local function memberMode()
+    return ns.state.memberMode == true
+end
+
+-- Officer notes are only shown to players whose rank may read them (the addon may still use them).
+local function officerVisible()
+    return ns.state.canViewOfficer ~= false
+end
+
+-- Column positions of the current mode: x (left edge of the text in a row) and width per column.
+local layout = { x = {}, w = {} }
+local function computeLayout(member)
+    layout.member = member
+    local x = 4
+    for i, col in ipairs(COLUMNS) do
+        local w = member and col.member or col.width
+        layout.x[i], layout.w[i] = x, w
+        x = x + w
+    end
+end
+computeLayout(false)
 
 -- folded players (by player id). Everything is unfolded whenever the window opens; the officer
 -- folds the players already checked.
@@ -179,6 +204,16 @@ local function notesText(c)
     end
     local usePublic, useOfficer = notesUsed()
     local parts = {}
+    local showOfficer = officerVisible()
+    if memberMode() then
+        if c.note and c.note ~= "" then
+            parts[#parts + 1] = usePublic and c.note or ("|cff666666" .. c.note .. "|r")
+        end
+        if showOfficer and c.officerNote and c.officerNote ~= "" then
+            parts[#parts + 1] = "|cff88aaff" .. c.officerNote .. "|r"
+        end
+        return table.concat(parts, " · ")
+    end
     local pubPending, offPending = ns.PendingNotes.Get(c.fullName, "public"), ns.PendingNotes.Get(c.fullName, "officer")
     if pubPending or offPending then
         if pubPending then
@@ -188,7 +223,7 @@ local function notesText(c)
         end
         if offPending then
             parts[#parts + 1] = "|cffffd100" .. offPending .. "|r"
-        elseif c.officerNote and c.officerNote ~= "" then
+        elseif showOfficer and c.officerNote and c.officerNote ~= "" then
             parts[#parts + 1] = (useOfficer and "|cff88aaff" or "|cff556070") .. c.officerNote .. "|r"
         end
         return table.concat(parts, " · ")
@@ -196,7 +231,7 @@ local function notesText(c)
     if c.note and c.note ~= "" then
         parts[#parts + 1] = usePublic and c.note or ("|cff666666" .. c.note .. "|r")
     end
-    if c.officerNote and c.officerNote ~= "" then
+    if showOfficer and c.officerNote and c.officerNote ~= "" then
         parts[#parts + 1] = (useOfficer and "|cff88aaff" or "|cff556070") .. c.officerNote .. "|r"
     end
     return table.concat(parts, " · ")
@@ -227,6 +262,9 @@ end
 local function charRankText(row, c)
     local r = row.rank
     local name = c.rankName or ""
+    if memberMode() then
+        return name
+    end
     if not r or r.state == "skipped" then
         return "|cff999999" .. name .. "|r"
     end
@@ -295,7 +333,7 @@ local FIELD_LABELS = {
 
 local function rowFields(row)
     local idx = searchIndex[row]
-    if idx then
+    if idx and idx.member == memberMode() then
         return idx
     end
     local fields = {}
@@ -305,9 +343,12 @@ local function rowFields(row)
             fields[#fields + 1] = fld
         end
     end
-    add("status", L["STATUS_" .. row.status:upper()])
-    add("status", sideText(row))
-    if row.member then
+    local member = memberMode()
+    if not member then
+        add("status", L["STATUS_" .. row.status:upper()])
+        add("status", sideText(row))
+    end
+    if row.member and not member then
         add("discord", row.member.display)
         add("roles", table.concat(row.member.roles, " "))
     end
@@ -317,18 +358,22 @@ local function rowFields(row)
         add("char", c.name, owner)
         add("realm", c.realm, owner)
         add("note", c.note, owner)
-        add("officerNote", c.officerNote, owner)
+        if officerVisible() then
+            add("officerNote", c.officerNote, owner)
+        end
         add("rank", c.rankName, owner)
         add("class", c.className, owner)
         add("level", c.level and tostring(c.level), owner)
         add("dungeonRoles", W.RoleNames(c.dungeonRoles), owner)
         add("professions", W.ProfessionNames(c.professions), owner)
     end
-    for _, item in ipairs(rowAdvice(row)) do
-        local owner = (item.char and item.char ~= main) and item.char or nil
-        add("hints", tostring(adviceShort(item.e) or "") .. " " .. adviceText(item.e), owner)
+    if not member then
+        for _, item in ipairs(rowAdvice(row)) do
+            local owner = (item.char and item.char ~= main) and item.char or nil
+            add("hints", tostring(adviceShort(item.e) or "") .. " " .. adviceText(item.e), owner)
+        end
     end
-    idx = { fields = fields }
+    idx = { fields = fields, member = member }
     searchIndex[row] = idx
     return idx
 end
@@ -477,16 +522,22 @@ local function filteredRows()
     end
     local out = {}
     local hidden = 0 -- search hits hidden by the other filters
+    local member = memberMode()
     for _, row in ipairs(res.rows) do
         local hit = matchesSearch(row)
-        local ok = hit and f.status[row.status]
-        if ok and f.side ~= "all" and row.side ~= f.side then
+        -- member mode: no status, side, rank or hint filters (their controls are hidden), and no
+        -- Discord members without a character
+        local ok = hit and (member or f.status[row.status])
+        if member and not row.player then
+            ok, hit = false, false
+        end
+        if ok and not member and f.side ~= "all" and row.side ~= f.side then
             ok = false
         end
-        if ok and f.rankMismatch and not (row.rank and row.rank.state == "mismatch") then
+        if ok and not member and f.rankMismatch and not (row.rank and row.rank.state == "mismatch") then
             ok = false
         end
-        if ok and f.ruleIssues and not row.hasAdvice then
+        if ok and not member and f.ruleIssues and not row.hasAdvice then
             ok = false
         end
         if ok and f.onlineOnly and not isOnline(row) then
@@ -512,6 +563,9 @@ local function filteredRows()
     local key, asc = f.sortKey or "status", f.sortAsc ~= false
     if key == "expand" then
         key = "status"
+    end
+    if member and (key == "status" or key == "discord" or key == "hints") then
+        key = "char"
     end
     ns.Util.stableSort(out, function(a, b)
         local va, vb = sortValue(a, key), sortValue(b, key)
@@ -572,16 +626,23 @@ local function addCharLines(c, label)
     if c.note and c.note ~= "" then
         GameTooltip:AddLine("   " .. L.NOTE_PUBLIC .. ": " .. c.note .. (usePublic and "" or unused), 0.9, 0.9, 0.9, true)
     end
-    if c.officerNote and c.officerNote ~= "" then
+    if officerVisible() and c.officerNote and c.officerNote ~= "" then
         GameTooltip:AddLine("   " .. L.NOTE_OFFICER .. ": " .. c.officerNote .. (useOfficer and "" or unused), 0.55, 0.7, 1, true)
+    end
+    -- where a value comes from; an officer note the player may not read is not named
+    local function source(prefix, src)
+        if src == "officer" and not officerVisible() then
+            return ""
+        end
+        return " |cff888888(" .. L[prefix .. src:upper()] .. ")|r"
     end
     if c.professionSource then
         local names = #(c.professions or {}) > 0 and W.ProfessionNames(c.professions) or L.PROF_NONE
-        GameTooltip:AddLine(string.format("   %s: %s |cff888888(%s)|r", L.TOOLTIP_PROFESSIONS, names,
-            L["PROF_SOURCE_" .. c.professionSource:upper()]), 0.9, 0.9, 0.9, true)
+        GameTooltip:AddLine(string.format("   %s: %s%s", L.TOOLTIP_PROFESSIONS, names,
+            source("PROF_SOURCE_", c.professionSource)), 0.9, 0.9, 0.9, true)
     end
     for _, kind in ipairs({ "public", "officer" }) do
-        local pending = ns.PendingNotes.Get(c.fullName, kind)
+        local pending = not memberMode() and ns.PendingNotes.Get(c.fullName, kind)
         if pending then
             GameTooltip:AddLine(string.format("   %s %s: %s", W.NoteIcon(kind, 12),
                 (kind == "officer") and L.PENDING_TOOLTIP_OFFICER or L.PENDING_TOOLTIP_PUBLIC, pending), 1, 0.82, 0, true)
@@ -589,8 +650,8 @@ local function addCharLines(c, label)
     end
     if c.dungeonRoleSource then
         local names = #(c.dungeonRoles or {}) > 0 and W.RoleNames(c.dungeonRoles, true) or L.DROLE_NONE
-        GameTooltip:AddLine(string.format("   %s: %s |cff888888(%s)|r", L.COL_DUNGEON_ROLES_LONG, names,
-            L["DROLE_SOURCE_" .. c.dungeonRoleSource:upper()]), 0.9, 0.9, 0.9, true)
+        GameTooltip:AddLine(string.format("   %s: %s%s", L.COL_DUNGEON_ROLES_LONG, names,
+            source("DROLE_SOURCE_", c.dungeonRoleSource)), 0.9, 0.9, 0.9, true)
     end
 end
 
@@ -612,7 +673,33 @@ end
 -- The tooltip sits a little to the right of the cursor so the hand pointer does not cover it.
 local TOOLTIP_OFFSET_X, TOOLTIP_OFFSET_Y = 24, 0
 
+-- Member mode: the characters of the row, without statuses, Discord, ranks and hints.
+local function showMemberTooltip(owner, row)
+    GameTooltip:SetOwner(owner, "ANCHOR_CURSOR_RIGHT", TOOLTIP_OFFSET_X, TOOLTIP_OFFSET_Y)
+    for i, c in ipairs(ns.Advice.rowChars(row)) do
+        if i > 1 then
+            GameTooltip:AddLine(" ")
+        end
+        addCharLines(c, (row.player and c == row.player.main) and L.TOOLTIP_MAIN or L.TOOLTIP_TWINK)
+    end
+    local found = isSearching() and foundInText(row) or ""
+    if found ~= "" then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.TOOLTIP_FOUND_IN .. " " .. found, 0.4, 1, 0.4, true)
+    end
+    GameTooltip:AddLine(" ")
+    if #altChars(row) > 0 then
+        GameTooltip:AddLine(L.TOOLTIP_EXPAND, 0.5, 0.5, 0.5, true)
+    end
+    GameTooltip:AddLine(L.TOOLTIP_RIGHTCLICK, 0.5, 0.5, 0.5)
+    GameTooltip:Show()
+end
+
 local function showRowTooltip(owner, row)
+    if memberMode() then
+        showMemberTooltip(owner, row)
+        return
+    end
     GameTooltip:SetOwner(owner, "ANCHOR_CURSOR_RIGHT", TOOLTIP_OFFSET_X, TOOLTIP_OFFSET_Y)
     GameTooltip:AddLine(statusText(row.status) .. (row.score and row.status ~= "confirmed"
         and string.format("  |cffaaaaaa%d%%|r", row.score * 100) or ""))
@@ -712,7 +799,8 @@ local function showChildTooltip(owner, item)
     if found ~= "" then
         GameTooltip:AddLine(L.TOOLTIP_FOUND_IN .. " " .. found, 0.4, 1, 0.4, true)
     end
-    local ex = extraOf(row, c)
+    local member = memberMode()
+    local ex = not member and extraOf(row, c)
     if ex then
         GameTooltip:AddLine(statusText(ex.status) .. (ex.status ~= "confirmed" and ex.score
             and string.format("  |cffaaaaaa%d%%|r", ex.score * 100) or ""))
@@ -723,11 +811,11 @@ local function showChildTooltip(owner, item)
         GameTooltip:AddLine(string.format(L.TOOLTIP_ALT_OF, main.name) .. (reason and (" (" .. reason .. ")") or ""),
             0.8, 0.8, 0.8, true)
     end
-    if row.member then
+    if row.member and not member then
         GameTooltip:AddDoubleLine(L.COL_DISCORD, row.member.display, 0.6, 0.8, 1, 1, 1, 1)
     end
     local entries = {}
-    for _, e in ipairs(c.advice or {}) do
+    for _, e in ipairs(not member and c.advice or {}) do
         entries[#entries + 1] = { e = e }
     end
     addAdviceLines(entries)
@@ -1266,7 +1354,32 @@ end
 --   rank / hints ("To change"): everything
 local ASSIGN_COLUMNS = { expand = true, status = true, discord = true, char = true }
 
+-- Member mode: only what a guild member needs (whisper, copy names); no officer functions.
+local function openMemberMenu(row, c, isChild)
+    local items = { { text = c and c.name or "?", isTitle = true } }
+    items[#items + 1] = entry(L.MENU_WHISPER .. ((c and c.online) and (" " .. W.ICON_ONLINE) or ""), function()
+        whisper(c.fullName)
+    end, (not c and L.NA_NO_CHAR) or nil)
+    items[#items + 1] = { text = L.MENU_COPY_NAMES, func = function()
+        local lines = {}
+        if isChild then
+            lines[1] = c.name
+        else
+            for _, ch in ipairs(ns.Advice.rowChars(row)) do
+                lines[#lines + 1] = ch.name
+            end
+        end
+        ns.Dialogs.ShowCopy(L.MENU_COPY_NAMES, table.concat(lines, "\n"))
+    end }
+    items[#items + 1] = { text = CLOSE or "Close" }
+    ns.Menu.Open(items)
+end
+
 local function openMenu(row, c, isChild, colKey)
+    if memberMode() then
+        openMemberMenu(row, c, isChild)
+        return
+    end
     local m = row.member
     local title = isChild and c.name or (m and m.display) or (c and c.name) or "?"
     if isChild and m then
@@ -1322,8 +1435,8 @@ local function columnAt(rowFrame)
     end
     local rx = x / scale - (rowFrame:GetLeft() or 0)
     for i, col in ipairs(COLUMNS) do
-        local left = rowFrame.colX[i] - 4
-        if rx >= left and rx < left + col.width then
+        local left = layout.x[i] - 4
+        if layout.w[i] > 0 and rx >= left and rx < left + layout.w[i] then
             return col.key
         end
     end
@@ -1332,10 +1445,44 @@ end
 
 -- Export ---------------------------------------------------------------------------
 
+-- Member mode: character (alts) | dungeon roles | professions | rank
+local function memberExportLine(row)
+    local main = row.player and row.player.main
+    if not main then
+        return nil
+    end
+    local name = main.name
+    local alts = altChars(row)
+    if #alts > 0 then
+        local tw = {}
+        for _, c in ipairs(alts) do
+            tw[#tw + 1] = c.name
+        end
+        name = name .. " (+" .. table.concat(tw, ", ") .. ")"
+    end
+    local parts = { name }
+    if #(main.dungeonRoles or {}) > 0 then
+        parts[#parts + 1] = L.COL_DUNGEON_ROLES_LONG .. ": " .. W.RoleNames(main.dungeonRoles)
+    end
+    if #(main.professions or {}) > 0 then
+        parts[#parts + 1] = L.TOOLTIP_PROFESSIONS .. ": " .. W.ProfessionNames(main.professions)
+    end
+    if main.rankName and main.rankName ~= "" then
+        parts[#parts + 1] = main.rankName
+    end
+    return table.concat(parts, " | ")
+end
+
 local function exportText(rows, namesOnly)
     local lines = {}
+    local member = memberMode()
     for _, row in ipairs(rows) do
-        if namesOnly then
+        if member then
+            local line = namesOnly and (row.player and row.player.main.name) or memberExportLine(row)
+            if line then
+                lines[#lines + 1] = line
+            end
+        elseif namesOnly then
             lines[#lines + 1] = row.member and row.member.display or (row.player and row.player.main.name) or ""
         else
             local parts = {
@@ -1402,18 +1549,16 @@ local function createRow(list, i)
     W.Tooltip(toggle, W.LocText("TOOLTIP_EXPAND"))
     row.toggle = toggle
 
+    -- the columns are placed by setIndent (positions of the current mode: layout)
     row.cols = {}
-    local x = 4
-    row.colX = {}
-    for c, col in ipairs(COLUMNS) do
+    row.colX = layout.x
+    for c in ipairs(COLUMNS) do
         local fs = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        fs:SetPoint("LEFT", x, 0)
-        fs:SetWidth(col.width - 8)
+        fs:SetPoint("LEFT", layout.x[c], 0)
+        fs:SetWidth(math.max(1, layout.w[c] - 8))
         fs:SetJustifyH("LEFT")
         fs:SetWordWrap(false)
         row.cols[c] = fs
-        row.colX[c] = x
-        x = x + col.width
     end
     row:SetScript("OnEnter", function(self)
         local data = self.data
@@ -1443,11 +1588,10 @@ local function createRow(list, i)
 
     -- note buttons: prepare public note, officer note, both from the templates
     row.noteButtons = {}
-    local notesIdx = COL_INDEX.notes
     for i, kind in ipairs(NOTE_BUTTONS) do
         local b = CreateFrame("Button", nil, row)
         b:SetSize(NOTE_BUTTON_SIZE, NOTE_BUTTON_SIZE)
-        b:SetPoint("LEFT", row.colX[notesIdx] + COLUMNS[notesIdx].width - 4 - (#NOTE_BUTTONS - i + 1) * (NOTE_BUTTON_SIZE + 1), 0)
+        b.index = i
         local tex = b:CreateTexture(nil, "ARTWORK")
         tex:SetAllPoints()
         tex:SetTexture(W.NOTE_TEXTURES[kind])
@@ -1489,8 +1633,12 @@ end
 -- Show the note buttons of a row for character `c` (prepared notes: full opacity).
 local function updateNoteButtons(row, dataRow, c)
     row.noteRow, row.noteChar = dataRow, c
+    local notesIdx = COL_INDEX.notes
+    local member = memberMode()
     for _, b in ipairs(row.noteButtons) do
-        if c then
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", layout.x[notesIdx] + layout.w[notesIdx] - 4 - (#NOTE_BUTTONS - b.index + 1) * (NOTE_BUTTON_SIZE + 1), 0)
+        if c and not member then
             local active = b.kind ~= "auto" and ns.PendingNotes.Get(c.fullName, b.kind) ~= nil
             b:SetAlpha(active and 1 or 0.55)
             b:Show()
@@ -1503,15 +1651,19 @@ end
 -- Alt rows are indented in the front columns (status, Discord, character); the other columns stay
 -- aligned. The notes column leaves room for the note buttons.
 local function setIndent(row, indent)
+    local member = memberMode()
     for c, fs in ipairs(row.cols) do
-        local shift = (c <= COL_INDEX.char) and indent or 0
+        -- the indent goes to the first visible text column
+        local shift = (c <= COL_INDEX.char and (c == COL_INDEX.char or not member)) and indent or 0
         fs:ClearAllPoints()
-        fs:SetPoint("LEFT", row.colX[c] + shift, 0)
-        local w = COLUMNS[c].width - 8 - shift
-        if c == COL_INDEX.notes then
+        fs:SetPoint("LEFT", layout.x[c] + shift, 0)
+        local w = layout.w[c] - 8 - shift
+        if c == COL_INDEX.notes and not member then
             w = w - #NOTE_BUTTONS * (NOTE_BUTTON_SIZE + 1)
         end
-        fs:SetWidth(w)
+        -- a hidden column (width 0) must not show its text: a font string of width 0 is not cut
+        fs:SetWidth(math.max(1, w))
+        fs:SetShown(layout.w[c] > 0)
     end
 end
 
@@ -1530,7 +1682,8 @@ local function updateRow(row, data)
         end
         row.cols[2]:SetText("|cff999999" .. L.TOOLTIP_TWINK .. "|r" .. status)
         row.cols[3]:SetText("")
-        row.cols[4]:SetText(charText(c) .. string.format(" |cff888888%s|r", c.level or ""))
+        row.cols[4]:SetText(charText(c) .. string.format(" |cff888888%s|r", c.level or "")
+            .. (memberMode() and ("  |cff999999" .. L.TOOLTIP_TWINK .. "|r") or ""))
         row.cols[5]:SetText(W.RoleIcons(c.dungeonRoles))
         row.cols[6]:SetText(W.ProfIcons(c.professions))
         row.cols[7]:SetText(notesText(c))
@@ -1556,7 +1709,7 @@ local function updateRow(row, data)
     row.cols[7]:SetText(notesText(data.player and data.player.main))
     row.cols[8]:SetText(rankText(data))
     updateNoteButtons(row, data, data.player and data.player.main)
-    local adv = rowAdvice(data)
+    local adv = memberMode() and {} or rowAdvice(data)
     row.cols[9]:SetText(#adv > 0 and ("|cffffaa44" .. shortList(adv) .. "|r") or "")
 end
 
@@ -1745,18 +1898,13 @@ local function create(parent)
 
     -- header
     local header = CreateFrame("Frame", nil, f)
-    header:SetPoint("TOPLEFT", 0, -86)
-    header:SetPoint("RIGHT", 0, 0)
     header:SetHeight(22)
     local hbg = header:CreateTexture(nil, "BACKGROUND")
     hbg:SetAllPoints()
     hbg:SetColorTexture(1, 1, 1, 0.08)
     f.headerButtons = {}
-    local hx = 0
     for _, col in ipairs(COLUMNS) do
         local b = CreateFrame("Button", nil, header)
-        b:SetPoint("LEFT", hx, 0)
-        b:SetSize(col.width, 22)
         local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         fs:SetPoint("LEFT", 4, 0)
         fs:SetJustifyH("LEFT")
@@ -1793,7 +1941,6 @@ local function create(parent)
             end)
         end
         f.headerButtons[#f.headerButtons + 1] = b
-        hx = hx + col.width
     end
 
     -- list
@@ -1869,8 +2016,46 @@ local function create(parent)
     end)
     reset:SetPoint("BOTTOMRIGHT", -2, 4)
 
+    -- Show the controls and columns of the current mode (officer view or member mode).
+    local function applyMode()
+        local member = memberMode()
+        if f.memberMode == member then
+            return
+        end
+        f.memberMode = member
+        computeLayout(member)
+        for i, b in ipairs(f.headerButtons) do
+            b:ClearAllPoints()
+            b:SetPoint("LEFT", layout.x[i] - 4, 0)
+            b:SetSize(math.max(1, layout.w[i]), 22)
+            b:SetShown(layout.w[i] > 0)
+        end
+        header:ClearAllPoints()
+        header:SetPoint("TOPLEFT", 0, member and -32 or -86)
+        header:SetPoint("RIGHT", 0, 0)
+        for _, cb in pairs(f.statusChecks) do
+            cb:SetShown(not member)
+        end
+        for _, w in ipairs({ sideCycle, rankCb, hintCb, notesLabel, notesCycle, notesWarn, share, mass }) do
+            w:SetShown(not member)
+        end
+        onlineCb:ClearAllPoints()
+        if member then
+            onlineCb:SetPoint("TOPLEFT", 4, -2)
+        else
+            onlineCb:SetPoint("LEFT", hintCb.label, "RIGHT", 16, 0)
+        end
+        hiddenBtn:ClearAllPoints()
+        if member then
+            hiddenBtn:SetPoint("RIGHT", roleCycle, "LEFT", -12, 0)
+        else
+            hiddenBtn:SetPoint("TOPRIGHT", -8, -66)
+        end
+    end
+
     function f.Update()
         local state = ns.state
+        applyMode()
         for _, b in ipairs(f.headerButtons) do
             if b.col.key == "expand" then
                 b.text:SetText("+")
@@ -1924,7 +2109,22 @@ local function create(parent)
             f.empty:SetText("")
         end
         local res = state.results
-        if res then
+        if res and memberMode() then
+            local chars, online, players = 0, 0, 0
+            for _, row in ipairs(res.rows) do
+                if row.player then
+                    players = players + 1
+                end
+                for _, c in ipairs(ns.Advice.rowChars(row)) do
+                    chars = chars + 1
+                    if c.online then
+                        online = online + 1
+                    end
+                end
+            end
+            f.summary:SetText(string.format(L.SUMMARY_MEMBER, players, chars, online)
+                .. string.format("   |cff888888(%s: %d)|r", L.SUMMARY_SHOWN, #(rows or {})))
+        elseif res then
             local s = res.summary
             local parts = {
                 W.Colorize(s.confirmed .. " " .. L.STATUS_CONFIRMED, W.STATUS_COLORS.confirmed),

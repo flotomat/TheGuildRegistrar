@@ -48,6 +48,47 @@ function Engine.Print(msg)
     print("|cff66bbffThe Guild Registrar:|r " .. tostring(msg))
 end
 
+local function hasImport(g)
+    return g and g.import and g.import.members and #g.import.members > 0 and true or false
+end
+
+-- Member mode: the player has no officer rights and no Discord data was imported. The comparison
+-- then shows the guild roster with dungeon roles and professions, without officer functions.
+-- In the demo it is switched with "/tgr demo member".
+-- A real member: no officer rights and no imported Discord data (cannot switch to the officer view).
+function Engine.IsRealMember()
+    if ns.demoActive then
+        return ns.demoMember and true or false
+    end
+    local g = ns.DB.Guild()
+    if not g or hasImport(g) then
+        return false
+    end
+    return not ns.Roster.HasOfficerRights()
+end
+
+-- Officers (and whoever imported Discord data) may switch between the officer and the member view.
+function Engine.CanSwitchView()
+    return ns.DB.Guild() ~= nil and not Engine.IsRealMember()
+end
+
+function Engine.IsMemberMode()
+    if Engine.IsRealMember() then
+        return true
+    end
+    return Engine.CanSwitchView() and ns.db and ns.db.ui.memberView == true or false
+end
+
+-- Switch an officer to the member view (true) or back to the officer view (false).
+function Engine.SetMemberView(on)
+    if not ns.db then
+        return
+    end
+    ns.db.ui.memberView = on and true or nil
+    state.memberMode = Engine.IsMemberMode()
+    Engine.Refresh()
+end
+
 -- Start a matching run (reads the roster, builds players, matches, checks ranks).
 function Engine.Run()
     if state.running then
@@ -55,13 +96,15 @@ function Engine.Run()
         return
     end
     local g = ns.DB.Guild()
+    state.memberMode = Engine.IsMemberMode()
     if not g then
         state.error = "STATE_NO_GUILD"
         state.results = nil
         notifyUI()
         return
     end
-    if not g.import or not g.import.members or #g.import.members == 0 then
+    local memberMode = state.memberMode
+    if not memberMode and not hasImport(g) then
         state.error = "STATE_NO_IMPORT"
         state.results = nil
         notifyUI()
@@ -79,11 +122,23 @@ function Engine.Run()
     state.running = true
     state.rankNames = ns.Roster.RankNames()
     state.canViewOfficer = ns.Roster.CanViewOfficerNote()
+    -- Officer notes the player may not read are never shown. If the game still hands them to the
+    -- addon, they are used for the evaluation (assignment, alts, dungeon roles, professions).
+    local officerNotes = state.canViewOfficer
+    if not officerNotes then
+        for _, c in ipairs(roster) do
+            if c.officerNote and c.officerNote ~= "" then
+                officerNotes = true
+                break
+            end
+        end
+    end
+    state.officerNotesUsable = officerNotes
     notifyUI()
 
     ns.SetAltTerm(g.settings.altTerm)
     local settings = ns.Util.copy(g.settings)
-    if not state.canViewOfficer then
+    if not officerNotes then
         settings.useOfficerNote = false
     end
 
@@ -91,25 +146,27 @@ function Engine.Run()
         local players = ns.Players.build(roster, settings, g.decisions)
         coroutine.yield()
         local res = ns.Matcher.run({
-            members = g.import.members,
+            -- the member view keeps the assignments (characters grouped by Discord account) if
+            -- Discord data exists, and only hides the Discord side
+            members = hasImport(g) and g.import.members or {},
             players = players,
             settings = settings,
             decisions = g.decisions,
             yield = coroutine.yield,
         })
         res.rankStats = ns.Ranks.evaluate(res.rows, {
-            roleOrder = g.import.roles,
+            roleOrder = g.import and g.import.roles,
             roleMapping = g.settings.roleMapping,
             twinkRankNames = g.settings.twinkRankNames,
             acceptTwinkRanks = g.settings.acceptTwinkRanks,
             minStatus = g.settings.rankCheckMinStatus,
         })
-        ns.Professions.Evaluate(res.rows, { settings = settings, canViewOfficer = state.canViewOfficer,
+        ns.Professions.Evaluate(res.rows, { settings = settings, canViewOfficer = officerNotes,
             manual = g.professions and g.professions.manual })
         res.dungeonRoleCounts = ns.DungeonRoles.Evaluate(res.rows, {
             settings = settings,
             manual = g.dungeonRoles and g.dungeonRoles.manual,
-            canViewOfficer = state.canViewOfficer,
+            canViewOfficer = officerNotes,
         })
         res.summary.withAdvice = ns.Advice.evaluate(res.rows, {
             settings = settings,
@@ -118,6 +175,7 @@ function Engine.Run()
             members = res.members,
         })
         res.rosterCount = #roster
+        res.memberMode = memberMode
         return res
     end, function(res)
         state.running = false
@@ -140,7 +198,7 @@ end
 -- Refresh roster from the server, then run.
 function Engine.Refresh()
     local g = ns.DB.Guild()
-    if ns.demoActive or not g or not g.import then
+    if ns.demoActive or not g or not (g.import or Engine.IsMemberMode()) then
         -- nothing to wait for: run directly (shows demo results or the right hint)
         state.awaitingRoster = false
         Engine.Run()
@@ -163,12 +221,16 @@ function Engine.OnRosterUpdate()
         Engine.Run()
         return
     end
-    -- roster changes while the window is open: re-run, debounced
-    if ns.UI and ns.UI.IsShown and ns.UI.IsShown() and not pendingTimer then
+    -- roster changes while the window (or the guild window companion) is open: re-run, debounced
+    local function visible()
+        return (ns.UI and ns.UI.IsShown and ns.UI.IsShown())
+            or (ns.Companion and ns.Companion.IsShown and ns.Companion.IsShown())
+    end
+    if visible() and not pendingTimer then
         pendingTimer = true
         C_Timer.After(3, function()
             pendingTimer = nil
-            if ns.UI.IsShown() then
+            if visible() then
                 Engine.Run()
             end
         end)
@@ -490,8 +552,10 @@ end
 
 -- Demo mode -------------------------------------------------------------------
 
-function Engine.SetDemo(on)
+-- `member`: show the demo as a guild member without officer rights sees it (member mode).
+function Engine.SetDemo(on, member)
     ns.demoActive = on and true or false
+    ns.demoMember = (on and member) and true or false
     if on then
         -- start every demo session from scratch (settings, decisions and notes)
         ns.DB.ResetDemo()

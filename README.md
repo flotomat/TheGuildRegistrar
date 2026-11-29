@@ -36,6 +36,8 @@ Which notes are read is shown above the list and can be switched there (public n
 - **Dungeon roles** (Tank, Healer, Melee DD, Ranged DD, up to two per character) from manual settings, Discord roles (members with one character), officer and public notes - priority configurable; generic "DD" resolved by class; own icons, column, filter and hints for contradictions.
 - **Delete protection**: whenever an action would remove or overwrite manual work (fixed or separated assignments, alt/main decisions, ignored entries, changed settings), a warning lists what would be lost and asks first.
 - **Prepared guild notes**: WoW: Forever does not let addons write guild notes, so the addon prepares them (by hand, from four templates for main/alt x public/officer note, or for many characters at once). A panel next to Blizzard's guild window shows them, a copy box with the selected text appears when you open a note there, and prepared notes are ticked off automatically once the roster shows them.
+- **Panel at the guild window**: while the member list of Blizzard's guild window is open, a small panel shows the selected member's dungeon roles and professions, and **Expand** opens the addon window (the button comes back when you close it).
+- **Member view** for guild members without officer rights and without imported Discord data: the Comparison tab shows the guild roster with mains and alts, dungeon roles, professions, public notes and ranks, with search and filters - no statuses, Discord names, hints or officer actions (right-click: whisper, copy names); its own small settings page (alt term, search typos, panel at the guild window). Officer notes are only shown to ranks that may read them. Nothing is imported and nothing is sent: the addon only reads what the game shows anyway. Officers can switch to the member view and back with the button at the top right of the window. Try it with `/tgr demo member`.
 - **Professions** read from the notes or set manually, with a filter; columns with own icons for dungeon roles and professions; the right-click menu offers what fits the clicked column.
 - **Changing guild ranks** is reserved for the Blizzard UI; the menu entry is greyed out.
 - **Export** of the filtered list, e.g. to post "please update your nickname" in Discord.
@@ -58,6 +60,7 @@ Setup takes about 10 minutes and is described step by step in the app, in the ad
 | `/tgr` | open / close the window |
 | `/tgr import` | open the import tab |
 | `/tgr demo` / `/tgr demo off` | start / end demo mode |
+| `/tgr demo member` | demo mode in the member view (as a member without officer rights sees it) |
 | `/tgr refresh` | reload the roster and compare again |
 | `/tgr wipe` | delete the Discord data of all guilds on this account (with confirmation) |
 
@@ -106,6 +109,8 @@ The Guild Registrar is an independent fan project and is not affiliated with, en
 - Manuelle Zuweisungen als Code mit anderen Offizieren teilen.
 - Dungeonrollen und Berufe (aus Discord-Rollen und Notizen oder manuell) mit eigenen Symbolen; das Rechtsklick-Menü richtet sich nach der angeklickten Spalte.
 - Gildennotizen vormerken (von Hand, aus Vorlagen oder für viele auf einmal): ein Begleitfenster am Blizzard-Gildenfenster und ein Kopierfeld beim Bearbeiten einer Notiz helfen beim Einfügen, danach wird automatisch abgehakt. Gildenränge ändern bleibt dem Blizzard-Interface vorbehalten.
+- Begleitfenster am Gildenfenster: Solange die Mitgliederliste des Blizzard-Gildenfensters offen ist, zeigt ein kleines Fenster Dungeonrollen und Berufe des ausgewählten Mitglieds; **Aufklappen** öffnet das Addon-Fenster (der Knopf erscheint wieder, wenn du es schließt).
+- **Mitgliederansicht** für Gildenmitglieder ohne Offiziersrechte und ohne importierte Discord-Daten: Der Tab Abgleich zeigt die Gildenliste mit Mains und Twinks, Dungeonrollen, Berufen, öffentlichen Notizen und Rängen, mit Suche und Filtern - ohne Status, Discord-Namen, Hinweise und Offiziersaktionen (Rechtsklick: anflüstern, Namen kopieren); dazu eine kleine eigene Einstellungsseite (Twink/Alt, Tippfehler in der Suche, Begleitfenster). Offiziersnotizen sieht nur, wessen Rang sie lesen darf. Es wird nichts importiert und nichts gesendet: Das Addon liest nur, was das Spiel ohnehin anzeigt. Offiziere wechseln mit dem Knopf oben rechts im Fenster zur Mitgliederansicht und zurück. Ausprobieren mit `/tgr demo member`.
 
 Weil ein Addon nicht ins Internet kann, liest das kleine Hilfsprogramm **Peasant** (Download auf der [Release-Seite](https://github.com/Flotomat/TheGuildRegistrar/releases/latest)) mit **eurem eigenen Discord-Bot** die Mitgliederliste aus und legt sie in die Zwischenablage. Im Spiel fügt ihr sie mit `/tgr` → *Import* ein (das Fenster lässt sich auch über **Optionen → AddOns** öffnen). Weitere Offiziere brauchen keinen eigenen Bot: Der Gildenmeister erzeugt in Peasant einen **Einladungscode** (das mit einem Passwort verschlüsselte Bot-Token), den die Offiziere einlösen.
 

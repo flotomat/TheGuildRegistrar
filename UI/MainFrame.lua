@@ -38,6 +38,42 @@ local function savePosition()
     ns.db.ui.position = { point, relPoint, x, y }
 end
 
+-- Member mode (see Engine.IsMemberMode): only the comparison tab, without officer functions.
+function UI.IsMemberMode()
+    return ns.state.memberMode == true
+end
+
+-- Tabs shown in member mode; another tab is only shown while it was opened on purpose (e.g. /tgr import).
+local MEMBER_TABS = { results = true, options = true }
+
+local function tabVisible(key)
+    return not UI.IsMemberMode() or MEMBER_TABS[key] or key == UI.forcedTab
+end
+
+-- Show the tab buttons of the current mode, side by side.
+local function layoutTabs()
+    local prev
+    for _, b in ipairs(main.tabButtons) do
+        local visible = tabVisible(b.key)
+        b:SetShown(visible)
+        if visible then
+            b:ClearAllPoints()
+            if main.useTabs then
+                if prev then
+                    b:SetPoint("TOPLEFT", prev, "TOPRIGHT", main.tabTemplate == "PanelTabButtonTemplate" and 2 or -14, 0)
+                else
+                    b:SetPoint("TOPLEFT", main, "BOTTOMLEFT", 10, 2)
+                end
+            elseif prev then
+                b:SetPoint("LEFT", prev, "RIGHT", 4, 0)
+            else
+                b:SetPoint("TOPLEFT", 14, -36)
+            end
+            prev = b
+        end
+    end
+end
+
 local function create()
     main = CreateFrame("Frame", "TheGuildRegistrarFrame", UIParent, "BackdropTemplate")
     main:SetSize(1040, 620)
@@ -67,6 +103,18 @@ local function create()
     local close = CreateFrame("Button", nil, main, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -2, -2)
 
+    -- officers: switch between the officer view and the member view
+    main.viewToggle = W.Button(main, "", 190, 22, function()
+        ns.Engine.SetMemberView(not UI.IsMemberMode())
+    end)
+    main.viewToggle:SetPoint("TOPRIGHT", -32, -7)
+    W.Tooltip(main.viewToggle, function()
+        return main.viewToggle:GetText()
+    end, function()
+        return UI.IsMemberMode() and L.VIEW_TO_OFFICER_TOOLTIP or L.VIEW_TO_MEMBER_TOOLTIP
+    end)
+    main.viewToggle:Hide()
+
     -- tabs below the window like in the character or guild window; plain buttons above the content
     -- if this client does not know the tab templates
     main.tabButtons = {}
@@ -80,6 +128,7 @@ local function create()
         end
     end
     main.useTabs = template ~= nil and PanelTemplates_SetTab ~= nil
+    main.tabTemplate = template
     local prev
     for i, def in ipairs(UI.tabs) do
         local b
@@ -154,6 +203,13 @@ function UI.SelectTab(key)
             break
         end
     end
+    -- member mode: a hidden tab stays visible only while it is open
+    if UI.IsMemberMode() and not MEMBER_TABS[key] then
+        UI.forcedTab = key
+    else
+        UI.forcedTab = nil
+    end
+    layoutTabs()
     for _, def in ipairs(UI.tabs) do
         local f = UI.tabFrames[def.key]
         if def.key == key then
@@ -201,10 +257,36 @@ function UI.Show(tab)
     if not main then
         create()
     end
+    if ns.state.memberMode == nil then
+        ns.state.memberMode = ns.Engine.IsMemberMode()
+    end
     main:Show()
+    if not tab and UI.IsMemberMode() then
+        tab = "results"
+    end
     local g = ns.DB.Guild()
     local default = (g and g.import) and "results" or "setup"
     UI.SelectTab(tab or UI.currentTab or (ns.db and ns.db.ui.lastTab) or default)
+end
+
+-- The mode changed (import, deletion, rank change): show the tabs of the new mode.
+local function applyMode()
+    if not main then
+        return
+    end
+    local mode = UI.IsMemberMode()
+    if mode == main.memberMode then
+        return
+    end
+    main.memberMode = mode
+    if mode and not MEMBER_TABS[UI.currentTab or ""] and UI.currentTab ~= UI.forcedTab then
+        UI.SelectTab("results")
+    else
+        if not mode then
+            UI.forcedTab = nil
+        end
+        layoutTabs()
+    end
 end
 
 function UI.Toggle()
@@ -234,6 +316,9 @@ function UI.UpdateStatus()
     if ns.demoActive then
         parts[#parts + 1] = "|cffff8800" .. L.DEMO_ACTIVE .. "|r"
     end
+    if UI.IsMemberMode() then
+        parts[#parts + 1] = "|cff66bbff" .. L.STATUS_MEMBER_MODE .. "|r"
+    end
     if g and g.import then
         parts[#parts + 1] = string.format("%s: |cffffffff%s|r (%d)", L.STATUS_LAST_IMPORT,
             formatTime(g.import.importedAt), #g.import.members)
@@ -254,18 +339,27 @@ function UI.UpdateStatus()
         end
         parts[#parts + 1] = L.COL_DUNGEON_ROLES_LONG .. ": " .. table.concat(roles, "  ")
     end
-    if state.canViewOfficer == false then
+    if state.canViewOfficer == false and not UI.IsMemberMode() then
         parts[#parts + 1] = "|cffffaa00" .. L.STATUS_NO_OFFICER_NOTES .. "|r"
     end
     main.status:SetText(table.concat(parts, "   |cff666666·|r   "))
+    local canSwitch = ns.Engine.CanSwitchView()
+    main.viewToggle:SetShown(canSwitch)
+    if canSwitch then
+        main.viewToggle:SetText(UI.IsMemberMode() and L.VIEW_TO_OFFICER or L.VIEW_TO_MEMBER)
+    end
     main.title:SetText("The Guild Registrar" .. (ns.demoActive and ("  |cffff8800[" .. L.DEMO .. "]|r") or ""))
 end
 
 -- Called by the engine whenever results or state change.
 function UI.OnStateChanged()
+    if ns.Companion and ns.Companion.Update then
+        ns.Companion.Update()
+    end
     if not main then
         return
     end
+    applyMode()
     UI.UpdateStatus()
     for _, def in ipairs(UI.tabs) do
         local f = UI.tabFrames[def.key]

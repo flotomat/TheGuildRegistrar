@@ -30,13 +30,30 @@ end
 
 function Roster.CanViewOfficerNote()
     if ns.demoActive then
-        return true
+        return not ns.demoMember
     end
     if C_GuildInfo and C_GuildInfo.CanViewOfficerNote then
         return C_GuildInfo.CanViewOfficerNote() and true or false
     end
     if CanViewOfficerNote then
         return CanViewOfficerNote() and true or false
+    end
+    return false
+end
+
+-- Officer rights: the rank may read or edit officer notes.
+function Roster.HasOfficerRights()
+    if Roster.CanViewOfficerNote() then
+        return true
+    end
+    if ns.demoActive then
+        return false
+    end
+    if C_GuildInfo and C_GuildInfo.CanEditOfficerNote then
+        return C_GuildInfo.CanEditOfficerNote() and true or false
+    end
+    if CanEditOfficerNote then
+        return CanEditOfficerNote() and true or false
     end
     return false
 end

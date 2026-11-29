@@ -1,9 +1,11 @@
--- The Guild Registrar - companion of Blizzard's guild window (prepared notes)
+-- The Guild Registrar - companion of Blizzard's guild window
 --
 -- While the member list ("Roster") of Blizzard's guild window is open, a small movable panel shows
--- the prepared notes of the selected member; a click opens the edit dialog. When the officer opens
--- a guild note in Blizzard's window, a copy box with the prepared text (selected) appears below
--- Blizzard's dialog: Ctrl+C -> click into Blizzard's field -> Ctrl+A -> Ctrl+V -> Enter.
+-- the selected member with dungeon roles and professions, and an "Expand" button that opens the
+-- main window (the button is hidden while the main window is open). For officers it also shows the
+-- prepared notes of the member; a click opens the edit dialog. When the officer opens a guild note
+-- in Blizzard's window, a copy box with the prepared text (selected) appears below Blizzard's
+-- dialog: Ctrl+C -> click into Blizzard's field -> Ctrl+A -> Ctrl+V -> Enter.
 --
 -- Blizzard's frames are only READ, never changed: writing into Blizzard's note field from an addon
 -- makes saving fail ("only available to the Blizzard UI"). Safe and tested in game:
@@ -108,6 +110,11 @@ local function noteLine(parent, kind)
     return b
 end
 
+-- Officer part (prepared notes): not in member mode, the officer note only if the rank may read it.
+local function showNotes()
+    return not (ns.UI.IsMemberMode and ns.UI.IsMemberMode())
+end
+
 local function createPanel()
     panel = CreateFrame("Frame", "TheGuildRegistrarCompanion", UIParent, "BackdropTemplate")
     panel:SetSize(300, 190)
@@ -133,18 +140,32 @@ local function createPanel()
         hiddenByUser = true
         panel:Hide()
     end)
+    W.Tooltip(close, L.COMPANION_CLOSE, L.COMPANION_CLOSE_TOOLTIP)
+    -- opens the main window; hidden while it is open (and shown again when it is closed)
+    panel.expand = W.Button(panel, L.COMPANION_EXPAND, 96, 20, function()
+        ns.UI.Show()
+        Companion.Update()
+    end)
+    panel.expand:SetPoint("TOPRIGHT", -26, -5)
+    W.Tooltip(panel.expand, L.COMPANION_EXPAND, L.COMPANION_EXPAND_TOOLTIP)
     panel.char = W.Label(panel, "", "GameFontHighlight")
     panel.char:SetPoint("TOPLEFT", 10, -30)
     panel.char:SetPoint("RIGHT", -10, 0)
+    -- dungeon roles and professions of the selected member
+    panel.info = W.Label(panel, "", "GameFontHighlightSmall")
+    panel.info:SetPoint("TOPLEFT", 10, -48)
+    panel.info:SetPoint("RIGHT", -10, 0)
+    panel.info:SetJustifyH("LEFT")
+    panel.info:SetWordWrap(false)
     panel.lines = {}
     for i, kind in ipairs({ "public", "officer" }) do
         local b = noteLine(panel, kind)
-        b:SetPoint("TOPLEFT", 10, -50 - (i - 1) * 20)
+        b:SetPoint("TOPLEFT", 10, -68 - (i - 1) * 20)
         b:SetPoint("RIGHT", -10, 0)
         panel.lines[kind] = b
     end
     panel.hint = W.Label(panel, L.COMPANION_HINT, "GameFontDisableSmall")
-    panel.hint:SetPoint("TOPLEFT", 10, -96)
+    panel.hint:SetPoint("TOPLEFT", 10, -114)
     panel.hint:SetPoint("RIGHT", -10, 0)
     panel.hint:SetJustifyV("TOP")
     panel.more = W.Label(panel, "", "GameFontHighlightSmall")
@@ -166,19 +187,50 @@ local function placePanel()
     end
 end
 
+function Companion.IsShown()
+    return panel ~= nil and panel:IsShown()
+end
+
+-- Dungeon roles and professions of a character, as icons with names.
+local function infoText(c)
+    if not c then
+        return ""
+    end
+    local parts = {}
+    if #(c.dungeonRoles or {}) > 0 then
+        parts[#parts + 1] = W.RoleNames(c.dungeonRoles, true)
+    end
+    if #(c.professions or {}) > 0 then
+        local profs = {}
+        for _, p in ipairs(c.professions) do
+            profs[#profs + 1] = W.ProfIcon(p, 12) .. " " .. L["PROF_" .. p:upper()]
+        end
+        parts[#parts + 1] = table.concat(profs, ", ")
+    end
+    if #parts == 0 then
+        return "|cff777777" .. L.COMPANION_NO_INFO .. "|r"
+    end
+    return table.concat(parts, "  |cff666666·|r  ")
+end
+
 function Companion.Update()
     if not panel or not panel:IsShown() then
         return
     end
+    panel.expand:SetShown(not ns.UI.IsShown())
     local c, row
     if selected then
         c, row = findChar(selected.guid, selected.name)
     end
     if c then
-        panel.char:SetText(W.Colorize(c.name, W.ClassColor(c.classFile)))
+        panel.char:SetText(W.Colorize(c.name, W.ClassColor(c.classFile))
+            .. string.format(" |cff888888%s|r", c.level or ""))
     else
         panel.char:SetText("|cff999999" .. (selected and L.COMPANION_NOT_FOUND or L.COMPANION_SELECT) .. "|r")
     end
+    panel.info:SetText(infoText(c))
+    local notes = showNotes()
+    local officerOk = ns.state.canViewOfficer ~= false
     for kind, b in pairs(panel.lines) do
         b.char, b.row = c, row
         local pending = c and ns.PendingNotes.Get(c.fullName, kind)
@@ -189,8 +241,21 @@ function Companion.Update()
         else
             b.text:SetText("")
         end
-        b:SetShown(c ~= nil)
+        b:SetShown(c ~= nil and notes and (kind == "public" or officerOk))
     end
+    if not notes then
+        panel.hint:Hide()
+        panel.more:Hide()
+        panel:SetHeight(70)
+        return
+    end
+    -- the hint only while notes are prepared
+    local anyPending = ns.PendingNotes.Count() > 0
+    panel.hint:SetShown(anyPending)
+    panel.more:Show()
+    panel.hint:ClearAllPoints()
+    panel.hint:SetPoint("TOPLEFT", 10, (c and -114 or -70))
+    panel.hint:SetPoint("RIGHT", -10, 0)
     -- the other characters with prepared notes
     local names, seen = {}, {}
     for _, e in ipairs(ns.PendingNotes.List()) do
@@ -212,7 +277,17 @@ function Companion.Update()
     else
         panel.more:SetText("")
     end
-    panel:SetHeight(110 + (panel.hint:GetStringHeight() or 24) + (panel.more:GetStringHeight() or 0))
+    local top = c and 114 or 70
+    local hintH = anyPending and ((panel.hint:GetStringHeight() or 24) + 8) or 0
+    local moreH = (panel.more:GetText() or "") ~= "" and (panel.more:GetStringHeight() or 0) or 0
+    panel.more:ClearAllPoints()
+    if anyPending then
+        panel.more:SetPoint("TOPLEFT", panel.hint, "BOTTOMLEFT", 0, -8)
+    else
+        panel.more:SetPoint("TOPLEFT", 10, -top)
+    end
+    panel.more:SetPoint("RIGHT", -10, 0)
+    panel:SetHeight(top + hintH + moreH + 10)
 end
 
 -- Copy box below Blizzard's note dialog --------------------------------------------------------
@@ -336,7 +411,6 @@ local function onUpdate(_, elapsed)
     elapsedSum = 0
     local s = settings()
     local want = s and s.notesCompanion ~= false and not hiddenByUser and rosterVisible()
-        and ns.PendingNotes.Count() > 0
     if want then
         if not panel then
             createPanel()
@@ -344,6 +418,13 @@ local function onUpdate(_, elapsed)
         if not panel:IsShown() then
             placePanel()
             panel:Show()
+            -- dungeon roles and professions come from the comparison
+            if not ns.state.results and not ns.state.running then
+                ns.Engine.Refresh()
+            end
+            Companion.Update()
+        elseif panel.expand:IsShown() == ns.UI.IsShown() then
+            -- the main window was opened or closed
             Companion.Update()
         end
     elseif panel and panel:IsShown() then
