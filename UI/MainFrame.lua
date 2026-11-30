@@ -38,13 +38,14 @@ local function savePosition()
     ns.db.ui.position = { point, relPoint, x, y }
 end
 
--- Member mode (see Engine.IsMemberMode): only the comparison tab, without officer functions.
+-- Member mode: a guild member without officer rights (Engine.IsRealMember). The member list is the
+-- tab in the guild window; the addon window only offers the settings.
 function UI.IsMemberMode()
-    return ns.state.memberMode == true
+    return ns.Engine.IsRealMember()
 end
 
 -- Tabs shown in member mode; another tab is only shown while it was opened on purpose (e.g. /tgr import).
-local MEMBER_TABS = { results = true, options = true }
+local MEMBER_TABS = { options = true }
 
 local function tabVisible(key)
     return not UI.IsMemberMode() or MEMBER_TABS[key] or key == UI.forcedTab
@@ -103,17 +104,9 @@ local function create()
     local close = CreateFrame("Button", nil, main, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -2, -2)
 
-    -- officers: switch between the officer view and the member view
-    main.viewToggle = W.Button(main, "", 190, 22, function()
-        ns.Engine.SetMemberView(not UI.IsMemberMode())
-    end)
-    main.viewToggle:SetPoint("TOPRIGHT", -32, -7)
-    W.Tooltip(main.viewToggle, function()
-        return main.viewToggle:GetText()
-    end, function()
-        return UI.IsMemberMode() and L.VIEW_TO_OFFICER_TOOLTIP or L.VIEW_TO_MEMBER_TOOLTIP
-    end)
-    main.viewToggle:Hide()
+    -- the window title names the view: the addon window is the officer view
+    main.view = W.Label(main, "", "GameFontHighlight")
+    main.view:SetPoint("LEFT", main.title, "RIGHT", 12, 0)
 
     -- tabs below the window like in the character or guild window; plain buttons above the content
     -- if this client does not know the tab templates
@@ -183,6 +176,7 @@ local function create()
     main.status:SetPoint("RIGHT", -16, 0)
 
     main:SetScript("OnShow", function()
+        UI.FitToScreen(main)
         UI.UpdateStatus()
         if not ns.state.results and not ns.state.running then
             ns.Engine.Refresh()
@@ -190,6 +184,37 @@ local function create()
     end)
     main:Hide()
 end
+
+-- Windows keep their size in UI units; on small screens or with a large UI scale they would not fit.
+-- Shrink such a window (never enlarge it) so that it fits into the screen with a small margin.
+function UI.FitToScreen(frame)
+    if not frame or not UIParent then
+        return
+    end
+    local w, h = frame:GetWidth() or 0, frame:GetHeight() or 0
+    local sw, sh = UIParent:GetWidth() or 0, UIParent:GetHeight() or 0
+    if w <= 0 or h <= 0 or sw <= 0 or sh <= 0 then
+        return
+    end
+    local scale = math.min(1, (sw - 20) / w, (sh - 20) / h)
+    if math.abs((frame:GetScale() or 1) - scale) > 0.001 then
+        frame:SetScale(scale)
+    end
+end
+
+-- Screen size or UI scale changed: fit the open windows again.
+local fitEvents = CreateFrame("Frame")
+for _, e in ipairs({ "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do
+    pcall(fitEvents.RegisterEvent, fitEvents, e)
+end
+fitEvents:SetScript("OnEvent", function()
+    if main then
+        UI.FitToScreen(main)
+    end
+    if ns.Companion and ns.Companion.Fit then
+        ns.Companion.Fit()
+    end
+end)
 
 function UI.SelectTab(key)
     if not main then
@@ -217,12 +242,16 @@ function UI.SelectTab(key)
                 f = def.create(main.content)
                 f:SetAllPoints(main.content)
                 UI.tabFrames[def.key] = f
+            elseif f:GetParent() ~= main.content then
+                -- the member list was lent to the guild window tab: take it back
+                UI.ReturnTabFrame(def.key)
             end
             f:Show()
             if def.refresh then
                 def.refresh(f)
             end
-        elseif f then
+        elseif f and f:GetParent() == main.content then
+            -- (a frame lent to the guild window tab stays where it is)
             f:Hide()
         end
     end
@@ -249,6 +278,46 @@ function UI.SelectTab(key)
     end
 end
 
+-- The frame of a tab, created if needed (without opening the main window). Used by the guild
+-- window tab, which borrows the member list while the main window is closed.
+function UI.TabFrame(key)
+    if not main then
+        create()
+    end
+    local f = UI.tabFrames[key]
+    if not f then
+        for _, def in ipairs(UI.tabs) do
+            if def.key == key then
+                f = def.create(main.content)
+                f:SetAllPoints(main.content)
+                f:Hide()
+                UI.tabFrames[key] = f
+            end
+        end
+    end
+    return f
+end
+
+-- Put a borrowed tab frame back into the main window.
+function UI.ReturnTabFrame(key)
+    local f = UI.tabFrames[key]
+    if not f or not main or f:GetParent() == main.content then
+        return
+    end
+    f:SetParent(main.content)
+    f:ClearAllPoints()
+    f:SetAllPoints(main.content)
+    if f.SetCompact then
+        f.SetCompact(false)
+    end
+    if ns.GuildTab and ns.GuildTab.OnListReturned then
+        ns.GuildTab.OnListReturned()
+    end
+    if UI.currentTab ~= key or not main:IsShown() then
+        f:Hide()
+    end
+end
+
 function UI.IsShown()
     return main and main:IsShown() or false
 end
@@ -262,7 +331,7 @@ function UI.Show(tab)
     end
     main:Show()
     if not tab and UI.IsMemberMode() then
-        tab = "results"
+        tab = "options"
     end
     local g = ns.DB.Guild()
     local default = (g and g.import) and "results" or "setup"
@@ -280,7 +349,7 @@ local function applyMode()
     end
     main.memberMode = mode
     if mode and not MEMBER_TABS[UI.currentTab or ""] and UI.currentTab ~= UI.forcedTab then
-        UI.SelectTab("results")
+        UI.SelectTab("options")
     else
         if not mode then
             UI.forcedTab = nil
@@ -343,11 +412,7 @@ function UI.UpdateStatus()
         parts[#parts + 1] = "|cffffaa00" .. L.STATUS_NO_OFFICER_NOTES .. "|r"
     end
     main.status:SetText(table.concat(parts, "   |cff666666·|r   "))
-    local canSwitch = ns.Engine.CanSwitchView()
-    main.viewToggle:SetShown(canSwitch)
-    if canSwitch then
-        main.viewToggle:SetText(UI.IsMemberMode() and L.VIEW_TO_OFFICER or L.VIEW_TO_MEMBER)
-    end
+    main.view:SetText(UI.IsMemberMode() and "" or ("|cff66bbff" .. L.VIEW_OFFICER .. "|r"))
     main.title:SetText("The Guild Registrar" .. (ns.demoActive and ("  |cffff8800[" .. L.DEMO .. "]|r") or ""))
 end
 
@@ -355,6 +420,9 @@ end
 function UI.OnStateChanged()
     if ns.Companion and ns.Companion.Update then
         ns.Companion.Update()
+    end
+    if ns.GuildTab and ns.GuildTab.Refresh then
+        ns.GuildTab.Refresh()
     end
     if not main then
         return

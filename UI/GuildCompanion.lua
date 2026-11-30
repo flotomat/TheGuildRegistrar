@@ -141,9 +141,15 @@ local function createPanel()
         panel:Hide()
     end)
     W.Tooltip(close, L.COMPANION_CLOSE, L.COMPANION_CLOSE_TOOLTIP)
-    -- opens the main window; hidden while it is open (and shown again when it is closed)
+    -- members: switches to the Registrar tab of the guild window (the member list);
+    -- officers: opens the officer view. Hidden while the addon window is open.
     panel.expand = W.Button(panel, L.COMPANION_EXPAND, 96, 20, function()
-        ns.UI.Show()
+        if ns.Engine.IsRealMember() then
+            ns.GuildTab.Open()
+            Companion.Update()
+            return
+        end
+        ns.UI.Show("results")
         Companion.Update()
     end)
     panel.expand:SetPoint("TOPRIGHT", -26, -5)
@@ -410,7 +416,13 @@ local function onUpdate(_, elapsed)
     end
     elapsedSum = 0
     local s = settings()
-    local want = s and s.notesCompanion ~= false and not hiddenByUser and rosterVisible()
+    -- Blizzard's member list on screen (not covered by the Registrar tab, UI/GuildTab.lua)
+    local roster = rosterVisible() and not (ns.GuildTab and ns.GuildTab.IsActive())
+    if not roster then
+        -- closed by the player: opens again the next time Blizzard's member list is shown
+        hiddenByUser = false
+    end
+    local want = s and s.notesCompanion ~= false and not hiddenByUser and roster
     if want then
         if not panel then
             createPanel()
@@ -429,9 +441,6 @@ local function onUpdate(_, elapsed)
         end
     elseif panel and panel:IsShown() then
         panel:Hide()
-    end
-    if not (_G.CommunitiesFrame and _G.CommunitiesFrame:IsVisible()) then
-        hiddenByUser = false -- show again next time the guild window opens
     end
     checkPopup()
 end

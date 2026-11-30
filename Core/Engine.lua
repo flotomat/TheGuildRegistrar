@@ -23,7 +23,7 @@ local function runAsync(fn, onDone, onError)
     asyncFrame:SetScript("OnUpdate", function(self)
         local start = debugprofilestop()
         repeat
-            local ok, res = coroutine.resume(co)
+            local ok, res, res2 = coroutine.resume(co)
             if not ok then
                 self:SetScript("OnUpdate", nil)
                 onError(res)
@@ -31,7 +31,7 @@ local function runAsync(fn, onDone, onError)
             end
             if coroutine.status(co) == "dead" then
                 self:SetScript("OnUpdate", nil)
-                onDone(res)
+                onDone(res, res2)
                 return
             end
         until debugprofilestop() - start > 8
@@ -67,26 +67,57 @@ function Engine.IsRealMember()
     return not ns.Roster.HasOfficerRights()
 end
 
--- Officers (and whoever imported Discord data) may switch between the officer and the member view.
-function Engine.CanSwitchView()
+-- Officers (and whoever imported Discord data) get the officer view in the addon window; the
+-- member view is the tab in the guild window (for everyone).
+function Engine.IsOfficer()
     return ns.DB.Guild() ~= nil and not Engine.IsRealMember()
 end
 
+-- Data mode of the run: without Discord data the run reads the roster only (member data). The
+-- officer view then asks for an import; the guild window tab shows the roster.
 function Engine.IsMemberMode()
     if Engine.IsRealMember() then
         return true
     end
-    return Engine.CanSwitchView() and ns.db and ns.db.ui.memberView == true or false
+    return not hasImport(ns.DB.Guild())
 end
 
--- Switch an officer to the member view (true) or back to the officer view (false).
-function Engine.SetMemberView(on)
-    if not ns.db then
-        return
+-- The member view (the list in the guild window tab, for everyone): built only from what every
+-- guild member sees - names, ranks and public notes. No officer notes, no Discord data, no manual
+-- decisions, roles or professions from this player's saved data. Runs inside the async run.
+local function memberRun(roster, g, settings)
+    local copies = {}
+    for i, c in ipairs(roster) do
+        local cc = {}
+        for k, v in pairs(c) do
+            cc[k] = v
+        end
+        cc.officerNote = ""
+        copies[i] = cc
     end
-    ns.db.ui.memberView = on and true or nil
-    state.memberMode = Engine.IsMemberMode()
-    Engine.Refresh()
+    local s = ns.Util.copy(settings)
+    s.useNote, s.useOfficerNote = true, false
+    local players = ns.Players.build(copies, s, {})
+    coroutine.yield()
+    local res = ns.Matcher.run({
+        members = {},
+        players = players,
+        settings = s,
+        decisions = {},
+        yield = coroutine.yield,
+    })
+    res.rankStats = ns.Ranks.evaluate(res.rows, {
+        roleMapping = {},
+        twinkRankNames = g.settings.twinkRankNames,
+        acceptTwinkRanks = g.settings.acceptTwinkRanks,
+        minStatus = g.settings.rankCheckMinStatus,
+    })
+    ns.Professions.Evaluate(res.rows, { settings = s, canViewOfficer = false })
+    res.dungeonRoleCounts = ns.DungeonRoles.Evaluate(res.rows, { settings = s, canViewOfficer = false })
+    res.rosterCount = #roster
+    res.memberMode = true
+    res.memberView = true
+    return res
 end
 
 -- Start a matching run (reads the roster, builds players, matches, checks ranks).
@@ -100,6 +131,7 @@ function Engine.Run()
     if not g then
         state.error = "STATE_NO_GUILD"
         state.results = nil
+        state.memberResults = nil
         notifyUI()
         return
     end
@@ -107,6 +139,7 @@ function Engine.Run()
     if not memberMode and not hasImport(g) then
         state.error = "STATE_NO_IMPORT"
         state.results = nil
+        state.memberResults = nil
         notifyUI()
         return
     end
@@ -142,9 +175,21 @@ function Engine.Run()
         settings.useOfficerNote = false
     end
 
+    local realMember = Engine.IsRealMember()
     runAsync(function()
-        local players = ns.Players.build(roster, settings, g.decisions)
+        -- the member view first (guild window tab); a real member needs nothing else
+        local memberRes = memberRun(roster, g, settings)
+        if realMember then
+            return memberRes, memberRes
+        end
         coroutine.yield()
+        local players, index = ns.Players.build(roster, settings, g.decisions)
+        coroutine.yield()
+        -- officers: what guild members see from the public notes alone (to suggest notes)
+        local memberView = not memberMode and ns.Players.memberView(roster, settings) or nil
+        if memberView then
+            coroutine.yield()
+        end
         local res = ns.Matcher.run({
             -- the member view keeps the assignments (characters grouped by Discord account) if
             -- Discord data exists, and only hides the Discord side
@@ -173,16 +218,19 @@ function Engine.Run()
             canViewOfficer = state.canViewOfficer,
             rankNames = state.rankNames,
             members = res.members,
+            index = index,
+            memberView = memberView,
         })
         if not memberMode then
             res.summary.withAdvice = res.summary.withAdvice + ns.OnlineConflicts.Evaluate(res.rows, g)
         end
         res.rosterCount = #roster
         res.memberMode = memberMode
-        return res
-    end, function(res)
+        return res, memberRes
+    end, function(res, memberRes)
         state.running = false
         state.results = res
+        state.memberResults = memberRes
         state.lastRun = time()
         notifyUI()
         if state.rerun then
@@ -228,6 +276,7 @@ function Engine.OnRosterUpdate()
     local function visible()
         return (ns.UI and ns.UI.IsShown and ns.UI.IsShown())
             or (ns.Companion and ns.Companion.IsShown and ns.Companion.IsShown())
+            or (ns.GuildTab and ns.GuildTab.IsActive())
     end
     -- characters of one player online at the same time: remembered even while the window is closed
     if not scanTimer and state.results and not state.results.memberMode then
@@ -580,5 +629,6 @@ function Engine.SetDemo(on, member)
         end
     end
     state.results = nil
+    state.memberResults = nil
     Engine.Run()
 end

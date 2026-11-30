@@ -25,6 +25,7 @@ Demo.IMPORT = table.concat({
     "Besucher Bob;Gast",
     "Austausch Ali;Austauschschüler",
     "Neu Hier;Mitglied",
+    "Grim | Grimbart;Raider,Heiler",
 }, "\n")
 
 local function char(name, rank, classFile, level, note, officerNote, online)
@@ -36,7 +37,7 @@ end
 
 Demo.ROSTER = {
     char("Wurstinator", 3, "WARRIOR", 60, "Wursti", "Tank", true),
-    char("Wurstbrot", 5, "MAGE", 34, "Twink von Wurstinator", ""),
+    char("Wurstbrot", 5, "MAGE", 34, "@Wurstinator", ""),
     char("Heilkraut", 4, "PRIEST", 40, "Heiler", "DC: Jens", true),
     char("Rolf", 2, "PALADIN", 60, "Fluffy, Tank", "DC: Fluffy", true),
     char("Gamblergirl", 4, "PRIEST", 60, "Anna, Heiler", ""),
@@ -49,6 +50,11 @@ Demo.ROSTER = {
     char("Jeanlars", 4, "WARRIOR", 19, "Jan-Lars, DD", ""),
     char("Ohnediscord", 4, "HUNTER", 60, "Ingi, Fernkampf", ""),
     char("Mysteriös", 5, "ROGUE", 12, "Twink", ""),
+    -- note format for guild members: tag (#) on the main, reference (@) on the twinks
+    char("Grimbart Eisenfaust", 3, "PALADIN", 60, "#Grim H/T | Schm/BB", "", true),
+    char("Kleiner Grimbart", 5, "PRIEST", 30, "@Grim H", ""),
+    char("Eisenkind", 5, "WARRIOR", 22, "@Eisenfaust T", ""),
+    char("Wanderer Ohneziel", 5, "HUNTER", 18, "@Niemand", ""),
 }
 
 -- Settings that differ from the defaults in the demo.

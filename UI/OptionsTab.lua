@@ -22,6 +22,25 @@ local function section(f, key, x, y)
     return fs
 end
 
+-- Cycle button for the certainty a note reference needs (settings.groupMinLevel).
+function ns.UI.GroupMinCycle(parent)
+    local b = W.Cycle(parent, 160, {
+        { value = "sure", text = L.STATUS_SURE },
+        { value = "likely", text = L.OPT_GROUP_MIN_LIKELY },
+        { value = "unlikely", text = L.OPT_GROUP_MIN_UNLIKELY },
+    }, function()
+        local s = settings()
+        return s and s.groupMinLevel or "sure"
+    end, function(v)
+        settings().groupMinLevel = v
+        rerun()
+    end)
+    W.Tooltip(b, L.OPT_GROUP_MIN, function()
+        return ns.L.OPT_GROUP_MIN_TOOLTIP
+    end)
+    return b
+end
+
 local function createGeneral(parent)
     local f = CreateFrame("Frame", nil, parent)
     local controls = {}
@@ -134,8 +153,14 @@ local function createGeneral(parent)
     end)
     controls.altTerm:SetPoint("LEFT", termLabel, "RIGHT", 8, 0)
 
+    -- certainty a note reference needs before characters are grouped
+    local groupLabel = W.Label(f, L.OPT_GROUP_MIN, "GameFontHighlight")
+    groupLabel:SetPoint("TOPLEFT", x1 + 4, y - 56)
+    controls.groupMin = ns.UI.GroupMinCycle(f)
+    controls.groupMin:SetPoint("LEFT", groupLabel, "RIGHT", 8, 0)
+
     -- thresholds ---------------------------------------------------------------------
-    y = y - 60
+    y = y - 84
     section(f, "OPT_SECTION_THRESHOLDS", x1, y)
     local thFields = {
         { key = "sure", label = L.STATUS_SURE },
@@ -214,6 +239,13 @@ local function createGeneral(parent)
         settings().searchTypos = v
     end, L.OPT_SEARCH_TYPOS_TOOLTIP)
     controls.searchTypos:SetPoint("TOPLEFT", apply, "BOTTOMLEFT", 0, -12)
+    controls.guildTab = W.Check(f, L.OPT_GUILDTAB, function(_, v)
+        settings().guildTab = v
+        if ns.GuildTab then
+            ns.GuildTab.Update()
+        end
+    end, L.OPT_GUILDTAB_TOOLTIP)
+    controls.guildTab:SetPoint("TOPLEFT", controls.searchTypos, "BOTTOMLEFT", 0, -4)
 
     -- bottom buttons --------------------------------------------------------------------
     local resetSettings = W.Button(f, L.OPT_RESET_SETTINGS, 210, 24, function()
@@ -257,6 +289,8 @@ local function createGeneral(parent)
         controls.twinkByRank:SetChecked(s.twinkByRank)
         controls.twinkByNote:SetChecked(s.twinkByNote)
         controls.searchTypos:SetChecked(s.searchTypos ~= false)
+        controls.guildTab:SetChecked(s.guildTab ~= false)
+        controls.groupMin.Refresh()
         for key, eb in pairs(controls.thresholds) do
             eb:SetText(tostring(math.floor((s.thresholds[key] or 0) * 100 + 0.5)))
         end
@@ -283,7 +317,7 @@ local function refreshGeneral(f)
 end
 
 -- Notes page: four templates (main / alt x public / officer note), one check box per note,
--- abbreviations for dungeon roles and professions ---------------------------------------------
+-- preparing notes. The abbreviations have their own page (below). ----------------------------
 
 local TEMPLATE_ROWS = { { key = "main", label = "NOTES_ROW_MAIN" }, { key = "twink", label = "NOTES_ROW_TWINK" } }
 local TEMPLATE_COLS = {
@@ -306,7 +340,7 @@ end
 
 local function createNotes(parent)
     local f = CreateFrame("Frame", nil, parent)
-    local controls = { templates = {}, checks = {}, roleAbbr = {}, profAbbr = {} }
+    local controls = { templates = {}, checks = {} }
     f.controls = controls
     local x1 = 8
     local colX = { 120, 570 }
@@ -354,8 +388,66 @@ local function createNotes(parent)
     phHint:SetWidth(990)
     phHint:SetJustifyV("TOP")
 
+    -- preparing notes ----------------------------------------------------------------------
+    local py = -230
+    section(f, "NOTES_PREPARE", x1, py)
+    controls.prepare = {}
+    for i, opt in ipairs({ "notesCompanion", "notesCopyBox", "notesTickFeedback" }) do
+        local key = "NOTES_OPT_" .. opt:sub(6):upper()
+        local cb = W.Check(f, L[key], function(_, checked)
+            local s = settings()
+            if s then
+                s[opt] = checked
+            end
+        end, W.LocText(key .. "_TOOLTIP"))
+        cb:SetPoint("TOPLEFT", x1 + (i - 1) * 330, py - 24)
+        controls.prepare[opt] = cb
+    end
+
+    function f.Load()
+        local s = settings()
+        if not s then
+            return
+        end
+        for opt, cb in pairs(controls.prepare) do
+            cb:SetChecked(s[opt] ~= false)
+        end
+        for ci, col in ipairs(TEMPLATE_COLS) do
+            local on = s[col.check] and true or false
+            controls.checks[col.check]:SetChecked(on)
+            for _, rowDef in ipairs(TEMPLATE_ROWS) do
+                local eb = controls.templates[rowDef.key .. col.suffix]
+                eb:SetText(s.noteTemplates[rowDef.key .. col.suffix] or "")
+                setBoxEnabled(eb, on)
+            end
+        end
+    end
+    return f
+end
+
+local function refreshNotes(f)
+    local c = f.controls
+    for _, group in ipairs({ c.templates }) do
+        for _, eb in pairs(group) do
+            if eb:HasFocus() then
+                return
+            end
+        end
+    end
+    f.Load()
+end
+
+-- Abbreviations page: short forms of dungeon roles and professions (placeholders {roles} and
+-- {professions} of the note templates; also recognized when notes are read) --------------------
+
+local function createAbbr(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    local controls = { roleAbbr = {}, profAbbr = {} }
+    f.controls = controls
+    local x1 = 8
+
     -- abbreviations -------------------------------------------------------------------------
-    local ay = -210
+    local ay = -6
     section(f, "NOTES_ABBR", x1, ay)
     local abbrHint = W.Label(f, L.NOTES_ABBR_HINT, "GameFontDisableSmall")
     abbrHint:SetPoint("TOPLEFT", x1 + 4, ay - 22)
@@ -400,38 +492,10 @@ local function createNotes(parent)
         end)
     end
 
-    -- preparing notes ----------------------------------------------------------------------
-    local py = -420
-    section(f, "NOTES_PREPARE", x1, py)
-    controls.prepare = {}
-    for i, opt in ipairs({ "notesCompanion", "notesCopyBox", "notesTickFeedback" }) do
-        local key = "NOTES_OPT_" .. opt:sub(6):upper()
-        local cb = W.Check(f, L[key], function(_, checked)
-            local s = settings()
-            if s then
-                s[opt] = checked
-            end
-        end, W.LocText(key .. "_TOOLTIP"))
-        cb:SetPoint("TOPLEFT", x1 + (i - 1) * 330, py - 24)
-        controls.prepare[opt] = cb
-    end
-
     function f.Load()
         local s = settings()
         if not s then
             return
-        end
-        for opt, cb in pairs(controls.prepare) do
-            cb:SetChecked(s[opt] ~= false)
-        end
-        for ci, col in ipairs(TEMPLATE_COLS) do
-            local on = s[col.check] and true or false
-            controls.checks[col.check]:SetChecked(on)
-            for _, rowDef in ipairs(TEMPLATE_ROWS) do
-                local eb = controls.templates[rowDef.key .. col.suffix]
-                eb:SetText(s.noteTemplates[rowDef.key .. col.suffix] or "")
-                setBoxEnabled(eb, on)
-            end
         end
         for r, eb in pairs(controls.roleAbbr) do
             eb:SetText(s.abbreviations.roles[r] or "")
@@ -443,9 +507,9 @@ local function createNotes(parent)
     return f
 end
 
-local function refreshNotes(f)
+local function refreshAbbr(f)
     local c = f.controls
-    for _, group in ipairs({ c.templates, c.roleAbbr, c.profAbbr }) do
+    for _, group in ipairs({ c.roleAbbr, c.profAbbr }) do
         for _, eb in pairs(group) do
             if eb:HasFocus() then
                 return
@@ -491,9 +555,27 @@ local function createMember(parent)
     end, L.NOTES_OPT_COMPANION_TOOLTIP)
     controls.companion:SetPoint("TOPLEFT", x, y - 122)
 
+    controls.guildTab = W.Check(f, L.OPT_GUILDTAB, function(_, v)
+        settings().guildTab = v
+        if ns.GuildTab then
+            ns.GuildTab.Update()
+        end
+    end, L.OPT_GUILDTAB_TOOLTIP)
+    controls.guildTab:SetPoint("TOPLEFT", x, y - 150)
+
+    local groupLabel = W.Label(f, L.OPT_GROUP_MIN, "GameFontHighlight")
+    groupLabel:SetPoint("TOPLEFT", x + 4, y - 188)
+    controls.groupMin = ns.UI.GroupMinCycle(f)
+    controls.groupMin:SetPoint("LEFT", groupLabel, "RIGHT", 10, 0)
+
+    controls.orphans = W.Check(f, L.OPT_ORPHANS, function(_, v)
+        settings().orphanDisplay = v and "row" or "hide"
+        rerun()
+    end, W.LocText("OPT_ORPHANS_TOOLTIP"))
+    controls.orphans:SetPoint("TOPLEFT", x, y - 212)
+
     function f.Load()
-        -- an officer who switched to the member view gets another explanation
-        intro:SetText(ns.Engine.CanSwitchView() and L.OPT_MEMBER_INTRO_OFFICER or L.OPT_MEMBER_INTRO)
+        intro:SetText(L.OPT_MEMBER_INTRO)
         local s = settings()
         if not s then
             return
@@ -501,6 +583,9 @@ local function createMember(parent)
         controls.altTerm.Refresh()
         controls.searchTypos:SetChecked(s.searchTypos ~= false)
         controls.companion:SetChecked(s.notesCompanion ~= false)
+        controls.guildTab:SetChecked(s.guildTab ~= false)
+        controls.groupMin.Refresh()
+        controls.orphans:SetChecked(s.orphanDisplay ~= "hide")
     end
     f.controls = controls
     return f
@@ -613,5 +698,6 @@ end
 ns.UI.RegisterSettingsPage({ key = "member", order = 0, member = true, title = L.SETTINGS_PAGE_MEMBER, create = createMember, refresh = refreshMember })
 ns.UI.RegisterSettingsPage({ key = "general", order = 1, title = L.SETTINGS_PAGE_GENERAL, create = createGeneral, refresh = refreshGeneral })
 ns.UI.RegisterSettingsPage({ key = "notes", order = 4, title = L.SETTINGS_PAGE_NOTES, create = createNotes, refresh = refreshNotes })
+ns.UI.RegisterSettingsPage({ key = "abbreviations", order = 5, title = L.SETTINGS_PAGE_ABBR, create = createAbbr, refresh = refreshAbbr })
 ns.UI.RegisterTab({ key = "options", order = 4, title = L.TAB_OPTIONS, create = createContainer, refresh = refreshContainer })
 

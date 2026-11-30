@@ -42,7 +42,7 @@ WoW: Forever ── /tgr → Import ── Abgleich ── Ergebnisliste / Räng
 
 ## Abgleich (Kurzfassung)
 
-Normalisierung (Umlaute doppelt: ä→a und ä→ae, Emojis/Symbole weg, CamelCase- und Bindestrich-Teile als Nebenwörter) → Vergleich nur innerhalb gleicher Anfangsbuchstaben (Performance) → Signale: exakt / Wortanfang / Jaro-Winkler, gewichtet nach Quelle (Charaktername > Notiz, Main-Teil der Namensregel > Spitzname, Twink leicht abgewertet) → Kombination Name+Notiz → gierige Zuordnung → Einstufung mit Vorsprung gegenüber dem nächsten Kandidaten. Schwellwerte einstellbar (Standard 90 / 70 / 45, Vorsprung 15).
+Normalisierung (Umlaute doppelt: ä→a und ä→ae, Emojis/Symbole weg, CamelCase- und Bindestrich-Teile als Nebenwörter) → Vergleich nur innerhalb gleicher Anfangsbuchstaben (Performance) → Signale: exakt / Wortanfang / Jaro-Winkler, gewichtet nach Quelle (Charaktername > Notiz, Main-Teil der Namensregel > Spitzname, Twink leicht abgewertet) → Kombination Name+Notiz → gierige Zuordnung → Einstufung mit Vorsprung gegenüber dem nächsten Kandidaten. Schwellwerte einstellbar (Standard 85 / 70 / 40, Vorsprung 15; bis 1.2.0: 90 / 70 / 45).
 
 ## Getestet (außerhalb des Spiels)
 
@@ -56,7 +56,7 @@ Normalisierung (Umlaute doppelt: ä→a und ä→ae, Emojis/Symbole weg, CamelCa
 1. ~~TOC-Interface `16001` verifizieren~~ (erledigt: Addon wird als WoW: Forever-Addon erkannt).
 2. ~~Optik der Fenster (Positionen, Schriftgrößen) im echten Client~~ (passt vorerst; generelle Überarbeitung der Optik folgt später).
 3. ~~Schreiben von Notizen mit echter Gilde~~ (geklärt: in Forever für Addons gesperrt, siehe Erkenntnisse unten – wird so hingenommen).
-4. Echte Discord-Daten des eigenen Servers; danach ggf. Gewichte/Schwellwerte nachjustieren (Test läuft seit 2026-11-30, Werte folgen).
+4. Echte Discord-Daten des eigenen Servers: Schwellwerte nach dem Test auf 85 / 70 / 40 gesetzt (2026-11-30).
 5. ~~CurseForge-Projekt anlegen, `## X-Curse-Project-ID` in die TOC eintragen, API-Token als GitHub-Secret `CF_API_KEY` hinterlegen~~ (erledigt: 1829301, Secret hinterlegt).
 
 ## Erweiterungen (Plan vom 2026-11-28)
@@ -76,6 +76,24 @@ Erkenntnisse aus Tests im Spiel (2026-11-28):
 - Das Befüllen von Blizzards Notizfeld durch ein Addon (`SetText`) führt beim Speichern zu „der Blizzard-UI vorbehalten“ → Blizzard-Fenster nur lesen.
 - Unbedenklich: `hooksecurefunc(CommunitiesFrame.GuildMemberDetailFrame, "DisplayMember", …)` und reines Abfragen von `StaticPopup1`. Der Notizdialog heißt `SET_GUILD_COMMUNITIY_NOTE` (Schreibfehler von Blizzard), `data = { currentNote, isPublic, guid }`.
 - Im Notizfeld markiert Strg+A bzw. Umschalt+Pos1 den alten Text.
+
+## Version 1.3.0: Gruppierung aus der öffentlichen Notiz, Reiter im Gildenfenster (Plan vom 2026-11-30)
+
+- **Grundsatz:** Gildenmitglieder sehen nur öffentliche Notiz und Rang (Offiziersnotiz nur mit Rangrecht „Offiziersnotiz ansehen“; manuelle Zuweisungen liegen nur in den Addon-Daten der Offiziere). Alles, was Mitglieder brauchen, steht in der öffentlichen Notiz. **Keine Zuordnung ist besser als eine falsche.** Mitglieder sehen keine Zuordnungsstatus.
+- **Notizformat:** Main `#Kürzel {roles} | {professions}` (Kürzel optional), Twink `@Verweis {roles} | {professions}`. `@X` trifft Kürzel, Vor-, Nach- oder vollen Namen (Namen mit Vor- und Nachname). Genau ein Treffer = eindeutig; mehrere = Widerspruch. Akzente werden gefaltet (Schlongdong = Schlôngdông), Kürzel lösen das auf. Discord-Namen gehören nicht in die öffentliche Notiz.
+- **Sicherheitsstufen:** eindeutig (`@`), wahrscheinlich (Muster wie „Twink von X“, eindeutiger Namensanfang ab 4 Buchstaben), unwahrscheinlich (Twink-Rang + Notizwort). Einstellung `groupMinLevel` (Standard eindeutig). Widersprüche (verschiedene Mains, mehrdeutiger Verweis, doppeltes Kürzel, Kürzel = Namensteil eines anderen, Kürzel + Verweis an einem Charakter) ergeben nie eine Zuordnung; Offiziere sehen Hinweise unter „Anzupassen“.
+- **Notizen aus Offiziersentscheidungen:** Das Addon vergleicht die Offiziersgruppierung mit der Mitgliedersicht (`Players.memberView`) und schlägt öffentliche Notizen vor (`{tag}`, `{ref}`, neues Kürzel aus dem Discord-Namen hinter „DC:“ in der Offiziersnotiz, sonst aus einem Namensteil, sonst mit hochgezählter Zahl; `@` macht immer zum Twink, unabhängig vom Rang).
+- **Reiter im Gildenfenster:** eigener Seitenreiter + Panel als Kinder von `CommunitiesFrame`, nur Nachher-Hooks, kein `SetDisplayMode` (Taint). Die Mitgliederliste des Hauptfensters wird ausgeliehen (schmales Layout). Letzte Wahl wird gemerkt.
+- **Ansichten getrennt (Nutzerwunsch nach Test 7):** Der Reiter im Gildenfenster ist die Mitgliederansicht (für alle), das Addon-Fenster die Offiziersansicht (Knopf *Offiziersansicht* im Reiter, nur für Offiziere); der Umschalter Mitglieder-/Offiziersansicht entfällt. Mitglieder sehen im Addon-Fenster nur die Einstellungen, `/tgr` öffnet für sie den Reiter. Das Panel liegt im Inhaltsbereich (rechts der Community-Liste, über Blizzards Knopfleiste), undurchsichtig. Spaltenbreiten werden aus der verfügbaren Breite berechnet (Icons fest, Name/Notiz/Rang teilen den Rest, schmale Fenster ohne Notizspalte), größere Schrift. Addon-Fenster und Dialoge verkleinern sich, wenn sie bei kleinem Bildschirm oder großer UI-Skalierung nicht passen.
+- **Reine Mitgliederansicht (Nutzerentscheidung):** Der Reiter im Gildenfenster nutzt auch bei Offizieren nur Namen, Ränge und öffentliche Notizen - keine Offiziersnotizen, keine Discord-Daten, keine manuellen Zuweisungen, Rollen oder Berufe aus den lokalen Dateien (eigener Lauf `state.memberResults`). Nur die Offiziersansicht nutzt diese Daten.
+- **Einstellungen:** Abkürzungen auf eigener Seite *Abkürzungen*; *Notizen vorbereiten* bleibt unter *Notizen*.
+- **"Sicher" ohne @ (Nutzerdefinition nach Test 9):** Twink (Rang/Notiz) ohne Verweis, dessen Name einen Namensteil mit genau einem Main teilt, gilt als sicher (Beispiel Hotte Bärnhard -> Hotte Wutbert). Name und Notizwort mit verschiedenen Mains: Widerspruch, keine Zuordnung.
+- **Nach Test 10:** Schwellwerte Discord-Abgleich 85 / 70 / 40 (Migration defaultsRev 4, eigene Werte bleiben). Twink-Rang + Notizwort, das Namensteil eines Mains ist oder dessen Anfang (ab 3 Buchstaben, "Flo" -> Flotomat), gilt als sicher, wenn alles zu genau einem Main führt; Rollen-/Berufswörter zählen nicht. Muster mit eindeutigem Treffer ebenfalls sicher; wahrscheinlich: Namensanfang-Verweise und Twinks nur per Notiz-Schlüsselwort. Liste der Offiziersansicht lief über Zusammenfassung/Knöpfe: Liste zählt Zeilen bei Größenänderung neu und schneidet ab, Platz für zweizeilige Zusammenfassung.
+- **Nach Test 11:** Notizwort, das nur ein Main ebenfalls in seiner Notiz hat (Name des Spielers, "Norman"), führt ebenfalls zum Main und entscheidet bei mehrdeutigem Namensteil ("Jenkins": Puzzledin/Puzzlelore -> Puzzleshock, Gummibaer bleibt). Ein Wort in mehreren Main-Notizen sagt nichts; Name und Notiz mit verschiedenen eindeutigen Mains: Widerspruch.
+- **Filter getrennt:** Mitgliederansicht (Gildenreiter) und Offiziersansicht merken Filter, Suche und Sortierung getrennt (`ui.memberFilters` / `ui.filters`; Mitgliederansicht sortiert standardmäßig nach Charakter).
+- **Reiter über Blizzards Mitgliederliste (nach Test 13):** Bei offener Blizzard-Mitgliederliste blieb das Panel verdeckt (Klick schaltete scheinbar nur das Begleitfenster). Das Panel prüft beim Öffnen und alle 5 s auch Frames außerhalb der Fenster-Kinder, die im Gildenfenster liegen, und stellt sich darüber; die leichten Prüfungen dazwischen heben nur an. Begleitfenster: Schließen gilt nur, bis Blizzards Mitgliederliste das nächste Mal erscheint.
+- **Überlagerung im Gildenfenster (Test 9):** Blizzards Chat-Scrollbalken und Eingabefeld lagen über dem Panel. Das Panel stellt sich jetzt über den höchsten sichtbaren Frame des Fensters, der es überlappt (Strata und Ebene, nur gelesen); `/tgr debug` zeigt `top=` und `panel=`.
+- **Fehler behoben:** Twink-Muster mit `{main}` haben den Namen nie erfasst (`%` im gsub-Ersatz) – gruppiert wurde bisher nur über den Wort-Fallback.
 
 ## Ideen für später
 

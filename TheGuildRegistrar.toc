@@ -58,6 +58,7 @@ UI\RanksTab.lua
 UI\DungeonRolesTab.lua
 UI\OptionsTab.lua
 UI\GuildCompanion.lua
+UI\GuildTab.lua
 UI\SettingsPanel.lua
 
 Core\Init.lua

@@ -378,8 +378,14 @@ function W.List(parent, opts)
         self.scrollBar:SetValue(v)
     end)
 
+    -- rows never reach beyond the list (also if a size change was missed while hidden)
+    if list.SetClipsChildren then
+        list:SetClipsChildren(true)
+    end
+
     function list:Layout()
-        local h = self:GetHeight()
+        local h = self:GetHeight() or 0
+        self.layoutHeight = h
         local count = math.max(1, math.floor(h / self.rowHeight))
         for i = 1, count do
             if not self.rows[i] then
@@ -397,7 +403,9 @@ function W.List(parent, opts)
     end
 
     function list:SetItems(items)
-        if not self.visibleRows then
+        -- the list may have been resized while hidden (moved between the addon window and the
+        -- guild window tab): count the rows again
+        if not self.visibleRows or math.abs((self:GetHeight() or 0) - (self.layoutHeight or -1)) > 0.5 then
             self:Layout()
         end
         self.items = items or {}

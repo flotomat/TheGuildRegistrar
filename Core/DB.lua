@@ -46,6 +46,9 @@ function DB.Init()
     db.ui = db.ui or {}
     db.ui.filters = Util.fillDefaults(db.ui.filters or {}, ns.DEFAULT_FILTERS)
     Util.fillDefaults(db.ui.filters.status, ns.DEFAULT_FILTERS.status)
+    -- the member view (guild window tab) keeps its own filters, sorted by character by default
+    db.ui.memberFilters = Util.fillDefaults(db.ui.memberFilters or { sortKey = "char" }, ns.DEFAULT_FILTERS)
+    Util.fillDefaults(db.ui.memberFilters.status, ns.DEFAULT_FILTERS.status)
     ns.db = db
 end
 
@@ -103,8 +106,75 @@ local OLD_DEFAULTS = {
     },
     heal = { "Heiler" },
 }
+-- revision 3: public note templates with tag/reference, short abbreviations (both game languages)
+local OLD_DEFAULTS_3 = {
+    noteTemplates = {
+        mainPublic = { "{roles} | {professions}" },
+        twinkPublic = { "{roles} | {professions}" },
+    },
+    roles = {
+        tank = { "Tank" }, heal = { "Heal" }, melee = { "mDD" }, ranged = { "rDD" },
+    },
+    professions = {
+        alchemy = { "Alchi", "Alch" }, blacksmithing = { "Schmied", "BS" }, enchanting = { "VZ", "Ench" },
+        engineering = { "Ingi", "Engi" }, herbalism = { "Kräuter", "Herb" }, leatherworking = { "LW" },
+        mining = { "BB", "Mining" }, skinning = { "Kürsch", "Skin" }, tailoring = { "Schneider", "Tail" },
+        cooking = { "Koch", "Cook" }, fishing = { "Angeln", "Fish" }, firstaid = { "EH", "FA" },
+    },
+}
+local function isOld(list, v)
+    for _, old in ipairs(list) do
+        if v == old then
+            return true
+        end
+    end
+    return false
+end
+local function updateDefaults3(s)
+    if (s.defaultsRev or 1) >= 3 then
+        return
+    end
+    local new = ns.DEFAULT_SETTINGS
+    if s.noteTemplates then
+        for key, olds in pairs(OLD_DEFAULTS_3.noteTemplates) do
+            if isOld(olds, s.noteTemplates[key]) then
+                s.noteTemplates[key] = new.noteTemplates[key]
+            end
+        end
+    end
+    local abbr = s.abbreviations
+    if abbr then
+        for _, group in ipairs({ "roles", "professions" }) do
+            for key, olds in pairs(OLD_DEFAULTS_3[group]) do
+                if abbr[group] and isOld(olds, abbr[group][key]) then
+                    abbr[group][key] = new.abbreviations[group][key]
+                end
+            end
+        end
+    end
+    s.defaultsRev = 3
+end
+-- 3 -> 4: thresholds of the Discord comparison 90/70/45 -> 85/70/40 (own values are kept)
+local function updateDefaults4(s)
+    updateDefaults3(s)
+    if (s.defaultsRev or 1) >= 4 then
+        return
+    end
+    local th = s.thresholds
+    local new = ns.DEFAULT_SETTINGS.thresholds
+    if th then
+        if th.sure == 0.90 then
+            th.sure = new.sure
+        end
+        if th.unlikely == 0.45 then
+            th.unlikely = new.unlikely
+        end
+    end
+    s.defaultsRev = 4
+end
 local function updateDefaults(s)
     if (s.defaultsRev or 1) >= 2 then
+        updateDefaults4(s)
         return
     end
     local function isOld(list, v)
@@ -128,6 +198,7 @@ local function updateDefaults(s)
         roles.heal = new.abbreviations.roles.heal
     end
     s.defaultsRev = 2
+    updateDefaults4(s)
 end
 
 local function ensureDecisions(g)

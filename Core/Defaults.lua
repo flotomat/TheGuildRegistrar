@@ -37,6 +37,13 @@ ns.DEFAULT_SETTINGS = {
     -- twink detection
     twinkByRank = true,
     twinkByNote = true,
+    -- grouping by notes: lowest certainty of a twink -> main link that is applied
+    -- ("sure" = "@Ref" with exactly one hit, "likely" = pattern or unique prefix, "unlikely" = any note word)
+    groupMinLevel = "sure",
+    -- twinks whose main is not found (member view): "row" = own row, "hide" = not shown
+    orphanDisplay = "row",
+    -- own tab in the guild window (Communities frame)
+    guildTab = true,
     twinkRankNames = { "Twink", "Twinks", "Twinkie", "Alt", "Alts" },
     twinkPatterns = {
         "twink von {main}",
@@ -107,7 +114,7 @@ ns.DEFAULT_SETTINGS = {
     },
 
     -- classification thresholds
-    thresholds = { sure = 0.90, likely = 0.70, unlikely = 0.45, margin = 0.15 },
+    thresholds = { sure = 0.85, likely = 0.70, unlikely = 0.40, margin = 0.15 },
 
     -- rank check: Discord role name -> guild rank number (1 = guild master)
     roleMapping = {},
@@ -117,14 +124,16 @@ ns.DEFAULT_SETTINGS = {
     -- note templates per character type and note: used for suggestions and the note check.
     -- The officer note links the Discord account (kept up to date by officers), the public note
     -- shows dungeon roles and professions.
+    -- The public note is all a guild member can read: it carries the tag of a main ({tag} = "#Wursti",
+    -- only when needed) and the reference of a twink to its main ({ref} = "@Wursti").
     noteTemplates = {
-        mainPublic = "{roles} | {professions}",
+        mainPublic = "{tag} {roles} | {professions}",
         mainOfficer = "DC: {discord}",
-        twinkPublic = "{roles} | {professions}",
+        twinkPublic = "{ref} {roles} | {professions}",
         twinkOfficer = GERMAN and "Twink {discord}" or "Alt {discord}",
     },
     -- revision of the defaults above: older saved defaults are updated (see DB.lua)
-    defaultsRev = 2,
+    defaultsRev = 4,
 
     -- prepared notes (guild window companion, copy box, tick-off feedback, mass preparation)
     notesCompanion = true,

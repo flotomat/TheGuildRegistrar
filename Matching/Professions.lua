@@ -19,20 +19,20 @@ Prof.LIST = { "alchemy", "blacksmithing", "enchanting", "engineering", "herbalis
 
 -- Built-in words (German and English, full names and common abbreviations).
 Prof.KEYWORDS = {
-    alchemy = { "Alchemie", "Alchemist", "Alchemistin", "Alchimist", "Alchi", "Alchy", "Alch", "Alchemy" },
-    blacksmithing = { "Schmied", "Schmiedin", "Schmiedekunst", "Waffenschmied", "Rüstungsschmied", "BS",
+    alchemy = { "Alchemie", "Alchemist", "Alchemistin", "Alchimist", "Alchi", "Alchy", "Alch", "Alc", "Alchemy" },
+    blacksmithing = { "Schmied", "Schmiedin", "Schmiedekunst", "Waffenschmied", "Rüstungsschmied", "Schm", "BS",
         "Blacksmith", "Blacksmithing", "Smith", "Weaponsmith", "Armorsmith" },
     enchanting = { "VZ", "Verzauberer", "Verzauberin", "Verzauberkunst", "Verzaubern", "Enchanter", "Enchanting",
-        "Enchant", "Ench" },
-    engineering = { "Ingi", "Ingenieur", "Ingenieurin", "Ingenieurskunst", "Engineer", "Engineering", "Engi", "Eng" },
-    herbalism = { "Kräuter", "Kräuterkunde", "Kräutersammler", "Kraut", "Herb", "Herbs", "Herbalism", "Herbalist" },
+        "Enchant", "Ench", "Enc" },
+    engineering = { "Ingi", "Ingenieur", "Ingenieurin", "Ingenieurskunst", "Engineer", "Engineering", "Engi", "Eng", "Ing" },
+    herbalism = { "Kräuter", "Kräuterkunde", "Kräutersammler", "Kraut", "Krä", "Herb", "Hrb", "Herbs", "Herbalism", "Herbalist" },
     leatherworking = { "LW", "LWer", "Leder", "Lederer", "Lederverarbeitung", "Lederverarbeiter", "Leatherworker",
         "Leatherworking" },
-    mining = { "BB", "Bergbau", "Bergbauer", "Miner", "Mining" },
-    skinning = { "Kürschner", "Kürschnerin", "Kürschnerei", "Kürsch", "Skinner", "Skinning", "Skin" },
-    tailoring = { "Schneider", "Schneiderin", "Schneiderei", "Tailor", "Tailoring", "Tail" },
+    mining = { "BB", "Bergbau", "Bergbauer", "Miner", "Mining", "Min" },
+    skinning = { "Kürschner", "Kürschnerin", "Kürschnerei", "Kürsch", "Kü", "Skinner", "Skinning", "Skin", "Skn" },
+    tailoring = { "Schneider", "Schneiderin", "Schneiderei", "Schn", "Tailor", "Tailoring", "Tail", "Tlr" },
     cooking = { "Koch", "Köchin", "Kochen", "Kochkunst", "Cook", "Cooking" },
-    fishing = { "Angeln", "Angler", "Anglerin", "Fishing", "Fisher", "Fish" },
+    fishing = { "Angeln", "Angler", "Anglerin", "Fishing", "Fisher", "Fish", "Ang", "Fsh" },
     firstaid = { "EH", "Erste Hilfe", "First Aid", "Firstaid", "FA" },
 }
 

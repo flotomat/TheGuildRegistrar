@@ -9,13 +9,15 @@ local L = ns.L
 local W = ns.W
 local Matcher = ns.Matcher
 
--- `member`: width in member mode (0 = column hidden)
+-- `member`: width in member mode (0 = column hidden). In the guild window tab (`compact`) the widths
+-- are computed from the available width (computeLayout), so that a row always fits in one line.
+-- `short`: column title where the column is narrow (guild window tab).
 local COLUMNS = {
     { key = "expand", title = "", width = 22, member = 22 },
     { key = "status", title = "COL_STATUS", width = 100, member = 0 },
     { key = "discord", title = "COL_DISCORD", width = 160, member = 0 },
     { key = "char", title = "COL_CHARACTER", width = 160, member = 220 },
-    { key = "roles", title = "COL_DUNGEON_ROLES", width = 46, member = 60 },
+    { key = "roles", title = "COL_DUNGEON_ROLES", short = "COL_ROLES_SHORT", width = 46, member = 60 },
     { key = "profs", title = "COL_PROFESSIONS", width = 76, member = 110 },
     { key = "notes", title = "COL_NOTES", width = 162, member = 400 },
     { key = "rank", title = "COL_RANK", width = 124, member = 170 },
@@ -31,11 +33,31 @@ for i, col in ipairs(COLUMNS) do
 end
 local INDENT = 18
 
--- Member mode (no officer rights, no Discord data): the guild roster with dungeon roles and
--- professions, without statuses, Discord names, hints and officer functions.
+-- Member view: the guild roster with dungeon roles and professions, without statuses, Discord
+-- names, hints and officer functions. The list in the guild window tab is always the member view;
+-- the addon window is the officer view (set by applyMode for the host the list is shown in).
+local presentMember
 local function memberMode()
+    if presentMember ~= nil then
+        return presentMember
+    end
     return ns.state.memberMode == true
 end
+
+-- Results of the host: the guild window tab shows the member view, built only from names, ranks
+-- and public notes (Engine: state.memberResults); the addon window the officer view.
+local useMemberResults = false
+local function results()
+    if useMemberResults then
+        return ns.state.memberResults
+    end
+    return ns.state.results
+end
+
+-- Font of the row texts and size of the role / profession icons (larger in the guild window tab,
+-- where the list replaces Blizzard's roster and has to be easy to read).
+local rowFont = "GameFontHighlightSmall"
+local iconSize = 14
 
 -- Officer notes are only shown to players whose rank may read them (the addon may still use them).
 local function officerVisible()
@@ -44,13 +66,48 @@ end
 
 -- Column positions of the current mode: x (left edge of the text in a row) and width per column.
 local layout = { x = {}, w = {} }
-local function computeLayout(member)
+local SCROLLBAR = 22 -- room for the list's scroll bar
+
+-- Guild window tab: fixed columns for the [+], role and profession icons; character, notes and rank
+-- share the rest. Narrow frames drop the notes column (they stay in the tooltip).
+local function compactWidths(width)
+    local w = {}
+    for _, col in ipairs(COLUMNS) do
+        w[col.key] = 0
+    end
+    w.expand = 20
+    w.roles = iconSize * 3 + 12
+    w.profs = iconSize * 5 + 8 -- two professions and up to three secondary skills
+    local rest = math.max(0, math.floor((width or 600) - 4 - SCROLLBAR - w.expand - w.roles - w.profs))
+    local function clamp(v, lo, hi)
+        return math.max(lo, math.min(hi, math.floor(v)))
+    end
+    if rest >= 360 then
+        w.char = clamp(rest * 0.36, 130, 230)
+        w.rank = clamp(rest * 0.24, 90, 160)
+        w.notes = rest - w.char - w.rank
+    else
+        w.char = clamp(rest * 0.6, 80, 230)
+        w.rank = math.max(0, rest - w.char)
+    end
+    return w
+end
+
+local function computeLayout(member, compact, width)
     layout.member = member
-    local x = 4
+    local widths = {}
+    local cw = compact and compactWidths(width)
     for i, col in ipairs(COLUMNS) do
-        local w = member and col.member or col.width
-        layout.x[i], layout.w[i] = x, w
-        x = x + w
+        if cw then
+            widths[i] = cw[col.key]
+        else
+            widths[i] = member and col.member or col.width
+        end
+    end
+    local x = 4
+    for i = 1, #COLUMNS do
+        layout.x[i], layout.w[i] = x, widths[i]
+        x = x + widths[i]
     end
 end
 computeLayout(false)
@@ -59,7 +116,12 @@ computeLayout(false)
 -- folds the players already checked.
 local collapsed = {}
 
+-- Filters of the host: the member view (guild window tab) and the officer view (addon window)
+-- remember their filters, search and sorting separately.
 local function filters()
+    if useMemberResults and ns.db.ui.memberFilters then
+        return ns.db.ui.memberFilters
+    end
     return ns.db.ui.filters
 end
 
@@ -156,6 +218,11 @@ local function adviceText(e)
             L["DROLE_SOURCE_" .. (e.method or "public"):upper()], tostring(e.b or "?"))
     elseif code == "DROLE_GENERIC" or code == "DROLE_TOO_MANY" then
         return string.format(L["ADV_" .. code], L["DROLE_SOURCE_" .. (e.method or "public"):upper()])
+    elseif code == "MEMBER_VIEW" or code == "MEMBER_VIEW_MAIN" then
+        local note = (e.note and e.note ~= "") and string.format(L.ADV_MEMBER_VIEW_NOTE, e.note) or ""
+        return string.format(L["ADV_" .. code], e.a or "?") .. note
+    elseif code == "LINK_BELOW" then
+        return string.format(L.ADV_LINK_BELOW, e.a or "?", L["STATUS_" .. (e.method or "unlikely"):upper()] or "?")
     elseif code == "ONLINE_CONFLICT" then
         return string.format(L.ADV_ONLINE_CONFLICT, e.a or "?", e.b or "?",
             e.last and date(L.CONFLICT_DATE_FORMAT, e.last) or "?")
@@ -584,7 +651,7 @@ local function sortRows(out, member)
 end
 
 local function filteredRows()
-    local res = ns.state.results
+    local res = results()
     if not res then
         return {}
     end
@@ -602,6 +669,10 @@ local function filteredRows()
         -- Discord members without a character
         local ok = hit and (member or f.status[row.status])
         if member and not row.player then
+            ok, hit = false, false
+        end
+        -- member mode: twinks whose main is not known can be hidden (Settings)
+        if member and row.player and row.player.orphan and not row.member and settings().orphanDisplay == "hide" then
             ok, hit = false, false
         end
         if ok and not member and f.side ~= "all" and row.side ~= f.side then
@@ -662,7 +733,7 @@ end
 
 -- The export always contains every row, whatever the filters show (sorted like the list).
 local function exportRows()
-    local res = ns.state.results
+    local res = results()
     local out = {}
     local member = memberMode()
     for _, row in ipairs(res and res.rows or {}) do
@@ -686,7 +757,7 @@ local function reasonText(r)
 end
 
 local function addCharLines(c, label)
-    GameTooltip:AddDoubleLine(label .. ": " .. charText(c) .. string.format(" |cffaaaaaa(%s)|r", c.level or "?"),
+    GameTooltip:AddDoubleLine((label and (label .. ": ") or "") .. charText(c) .. string.format(" |cffaaaaaa(%s)|r", c.level or "?"),
         c.rankName or "", 1, 1, 1, 0.8, 0.8, 0.8)
     local usePublic, useOfficer = notesUsed()
     local unused = " |cff888888(" .. L.TOOLTIP_NOTE_UNUSED .. ")|r"
@@ -747,7 +818,14 @@ local function showMemberTooltip(owner, row)
         if i > 1 then
             GameTooltip:AddLine(" ")
         end
-        addCharLines(c, (row.player and c == row.player.main) and L.TOOLTIP_MAIN or L.TOOLTIP_TWINK)
+        -- a twink whose main is not known is just a character for members (no "main" label)
+        local label
+        if row.player and c == row.player.main then
+            label = (not row.player.orphan) and L.TOOLTIP_MAIN or nil
+        else
+            label = L.TOOLTIP_TWINK
+        end
+        addCharLines(c, label)
     end
     local found = isSearching() and foundInText(row) or ""
     if found ~= "" then
@@ -874,7 +952,8 @@ local function showChildTooltip(owner, item)
     end
     local main = row.player and row.player.main
     if main then
-        local reason = altReasonText(c, row)
+        -- members only see that it is an alt, not how the addon found out
+        local reason = not member and altReasonText(c, row) or nil
         GameTooltip:AddLine(string.format(L.TOOLTIP_ALT_OF, main.name) .. (reason and (" (" .. reason .. ")") or ""),
             0.8, 0.8, 0.8, true)
     end
@@ -914,7 +993,7 @@ end
 
 -- Find a character of the current results by (short or full) name.
 local function findCharByName(name)
-    local res = ns.state.results
+    local res = results()
     local key = ns.Text.key(name)
     for _, r in ipairs(res and res.rows or {}) do
         for _, c in ipairs(ns.Advice.rowChars(r)) do
@@ -997,7 +1076,7 @@ end
 
 -- Display name of a Discord member of the last run.
 local function memberDisplay(memberKey)
-    for _, m in ipairs(ns.state.results and ns.state.results.members or {}) do
+    for _, m in ipairs(results() and results().members or {}) do
         if m.key == memberKey then
             return m.display
         end
@@ -1499,6 +1578,7 @@ local function openMenu(row, c, isChild, colKey)
 end
 ns.UI.OpenResultMenu = openMenu -- (tests)
 ns.UI._filteredRows = filteredRows -- (tests)
+ns.UI._resultLayout = function() return layout end -- (tests)
 
 local function rowMenu(row, colKey)
     openMenu(row, row.player and row.player.main, false, colKey)
@@ -1752,8 +1832,22 @@ local function setIndent(row, indent)
     end
 end
 
+-- Font of the row texts for the current host (rows are shared by both hosts).
+local function applyRowFont(row)
+    if row.font ~= rowFont then
+        row.font = rowFont
+        local font = _G[rowFont]
+        if font then
+            for _, fs in ipairs(row.cols) do
+                fs:SetFontObject(font)
+            end
+        end
+    end
+end
+
 local function updateRow(row, data)
     row.data = data
+    applyRowFont(row)
     if data.kind == "child" then
         local parent, c = data.row, data.char
         setIndent(row, INDENT)
@@ -1769,8 +1863,8 @@ local function updateRow(row, data)
         row.cols[3]:SetText("")
         row.cols[4]:SetText(charText(c) .. string.format(" |cff888888%s|r", c.level or "")
             .. (memberMode() and ("  |cff999999" .. L.TOOLTIP_TWINK .. "|r") or ""))
-        row.cols[5]:SetText(W.RoleIcons(c.dungeonRoles))
-        row.cols[6]:SetText(W.ProfIcons(c.professions))
+        row.cols[5]:SetText(W.RoleIcons(c.dungeonRoles, iconSize))
+        row.cols[6]:SetText(W.ProfIcons(c.professions, iconSize))
         row.cols[7]:SetText(notesText(c))
         row.cols[8]:SetText(charRankText(parent, c))
         row.cols[9]:SetText(#(c.advice or {}) > 0 and ("|cffffaa44" .. shortList(c.advice) .. "|r") or "")
@@ -1794,8 +1888,8 @@ local function updateRow(row, data)
         and string.format(" |cff888888%d%%|r", data.score * 100) or ""))
     row.cols[3]:SetText(data.member and data.member.display or ("|cff777777" .. L.SIDE_NO_DISCORD .. "|r"))
     row.cols[4]:SetText(data.player and playerText(data) or ("|cff777777" .. L.SIDE_NO_CHAR .. "|r"))
-    row.cols[5]:SetText(data.player and W.RoleIcons(data.player.main.dungeonRoles) or "")
-    row.cols[6]:SetText(data.player and W.ProfIcons(data.player.main.professions) or "")
+    row.cols[5]:SetText(data.player and W.RoleIcons(data.player.main.dungeonRoles, iconSize) or "")
+    row.cols[6]:SetText(data.player and W.ProfIcons(data.player.main.professions, iconSize) or "")
     row.cols[7]:SetText(notesText(data.player and data.player.main))
     row.cols[8]:SetText(rankText(data))
     updateNoteButtons(row, data, data.player and data.player.main)
@@ -1815,7 +1909,15 @@ end
 
 local function create(parent)
     local f = CreateFrame("Frame", nil, parent)
-    local fl = filters()
+    -- always the filters of the current host (see filters())
+    local fl = setmetatable({}, {
+        __index = function(_, k)
+            return filters()[k]
+        end,
+        __newindex = function(_, k, v)
+            filters()[k] = v
+        end,
+    })
 
     -- filter bar 1: status
     local x = 4
@@ -2104,7 +2206,7 @@ local function create(parent)
 
     -- prepare notes for many characters at once (from the templates)
     local mass = W.Button(f, L.BTN_PREPARE_NOTES, 170, 24, function()
-        local res = ns.state.results
+        local res = results()
         if res then
             ns.Dialogs.ShowMassPrepare(res.rows)
         end
@@ -2114,6 +2216,9 @@ local function create(parent)
 
     local reset = W.Button(f, L.BTN_RESET_FILTERS, 140, 24, function()
         local defaults = ns.Util.copy(ns.DEFAULT_FILTERS)
+        if useMemberResults then
+            defaults.sortKey = "char"
+        end
         for k, v in pairs(defaults) do
             fl[k] = v
         end
@@ -2134,39 +2239,101 @@ local function create(parent)
     reset:SetPoint("BOTTOMRIGHT", -2, 4)
 
     -- Show the controls and columns of the current mode (officer view or member mode).
+    -- `compact`: shown in the guild window tab (narrower, fewer controls; see UI/GuildTab.lua)
     local function applyMode()
-        local member = memberMode()
-        if f.memberMode == member then
+        local compact = f.compact == true
+        -- guild window tab: always the member view; addon window: the officer view (a real member
+        -- only sees the settings there)
+        local member = compact or (ns.state.memberMode == true and ns.Engine.IsRealMember())
+        local width = compact and math.floor(f:GetWidth() or 0) or 0
+        local key = tostring(member) .. "/" .. tostring(compact) .. "/" .. width
+        if f.modeKey == key then
             return
         end
+        f.modeKey = key
         f.memberMode = member
-        computeLayout(member)
+        presentMember = member
+        useMemberResults = compact
+        -- the controls show the filters of this host
+        for status, cb in pairs(f.statusChecks) do
+            cb:SetChecked(fl.status[status])
+        end
+        sideCycle.Refresh()
+        roleCycle.Refresh()
+        rankCb:SetChecked(fl.rankMismatch)
+        hintCb:SetChecked(fl.ruleIssues)
+        onlineCb:SetChecked(fl.onlineOnly)
+        onlineAllCb:SetChecked(fl.onlineAllChars)
+        if (searchBox:GetText() or "") ~= (fl.search or "") then
+            searchBox:SetText(fl.search or "")
+        end
+        showAllHits = false
+        computeLayout(member, compact, width)
+        local small = member or compact
+        -- guild window tab: larger texts (it replaces Blizzard's roster)
+        rowFont = compact and "GameFontHighlight" or "GameFontHighlightSmall"
+        iconSize = compact and 15 or 14
+        if compact then
+            computeLayout(member, compact, width) -- icon columns depend on iconSize
+        end
+        local headerFont = _G[compact and "GameFontNormal" or "GameFontNormalSmall"]
         for i, b in ipairs(f.headerButtons) do
             b:ClearAllPoints()
             b:SetPoint("LEFT", layout.x[i] - 4, 0)
             b:SetSize(math.max(1, layout.w[i]), 22)
             b:SetShown(layout.w[i] > 0)
+            if headerFont then
+                b.text:SetFontObject(headerFont)
+            end
+            b.text:SetWidth(math.max(1, layout.w[i] - 6))
         end
         header:ClearAllPoints()
-        header:SetPoint("TOPLEFT", 0, member and -32 or -86)
+        header:SetPoint("TOPLEFT", 0, small and -32 or -86)
         header:SetPoint("RIGHT", 0, 0)
         for _, cb in pairs(f.statusChecks) do
-            cb:SetShown(not member)
+            cb:SetShown(not small)
         end
-        for _, w in ipairs({ sideCycle, rankCb, hintCb, notesLabel, notesCycle, notesWarn, share, mass }) do
-            w:SetShown(not member)
+        for _, w in ipairs({ sideCycle, rankCb, hintCb, notesLabel, notesCycle, notesWarn }) do
+            w:SetShown(not small)
         end
+        share:SetShown(not member and not compact)
+        mass:SetShown(not member and not compact)
+        export:SetShown(not compact)
+        exportNames:SetShown(not compact)
         onlineCb:ClearAllPoints()
-        if member then
+        if small then
             onlineCb:SetPoint("TOPLEFT", 4, -2)
         else
             onlineCb:SetPoint("LEFT", hintCb.label, "RIGHT", 16, 0)
         end
-        hiddenBtn:ClearAllPoints()
-        if member then
-            hiddenBtn:SetPoint("RIGHT", roleCycle, "LEFT", -12, 0)
+        -- guild window tab: the search box takes the room up to the role / profession filter,
+        -- summary and hidden search hits share one line with the buttons at the bottom
+        roleCycle:SetWidth(compact and 150 or 180)
+        searchBox:ClearAllPoints()
+        searchBox:SetPoint("LEFT", searchLabel, "RIGHT", 10, 0)
+        if compact then
+            searchBox:SetPoint("RIGHT", roleCycle, "LEFT", -12, 0)
         else
-            hiddenBtn:SetPoint("TOPRIGHT", -8, -66)
+            searchBox:SetWidth(200)
+        end
+        hiddenBtn:ClearAllPoints()
+        f.summary:ClearAllPoints()
+        list:ClearAllPoints()
+        list:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -2)
+        if compact then
+            hiddenBtn:SetPoint("RIGHT", reset, "LEFT", -10, 0)
+            f.summary:SetPoint("LEFT", refresh, "RIGHT", 10, 0)
+            f.summary:SetPoint("RIGHT", reset, "LEFT", -10, 0)
+            f.summary:SetWordWrap(false)
+            list:SetPoint("BOTTOMRIGHT", 0, 32)
+        else
+            hiddenBtn:SetPoint(small and "RIGHT" or "TOPRIGHT", small and roleCycle or f, small and "LEFT" or "TOPRIGHT",
+                small and -12 or -8, small and 0 or -66)
+            f.summary:SetPoint("BOTTOMLEFT", 4, 34)
+            f.summary:SetPoint("RIGHT", -4, 0)
+            f.summary:SetWordWrap(true)
+            -- room for a summary of two lines above the buttons
+            list:SetPoint("BOTTOMRIGHT", 0, 66 + 14)
         end
     end
 
@@ -2182,7 +2349,8 @@ local function create(parent)
                 if fl.sortKey == b.col.key then
                     arrow = fl.sortAsc and " (+)" or " (-)"
                 end
-                b.text:SetText(L[b.col.title] .. arrow)
+                local title = (f.compact and b.col.short) and L[b.col.short] or L[b.col.title]
+                b.text:SetText(title .. arrow)
             end
         end
         hintCb.label:SetText(L.FILTER_HINTS)
@@ -2194,6 +2362,13 @@ local function create(parent)
             notesWarn:SetText("")
         end
         local items, rows, hidden = filteredRows()
+        -- officer view without Discord data: nothing to compare yet (the guild window tab still
+        -- shows the roster)
+        local needImport = not f.compact and state.memberMode == true and not ns.Engine.IsRealMember()
+            and not state.running
+        if needImport then
+            items, rows, hidden = {}, {}, 0
+        end
         f.rows = items
         f.parentRows = rows or {}
         list:SetItems(items)
@@ -2219,15 +2394,19 @@ local function create(parent)
         end
         if state.running then
             f.empty:SetText(L.STATUS_RUNNING)
+        elseif needImport then
+            f.empty:SetText(L.STATE_NO_IMPORT)
         elseif state.error then
             f.empty:SetText(L[state.error])
-        elseif state.results and #items == 0 then
+        elseif results() and #items == 0 then
             f.empty:SetText(L.RESULTS_EMPTY_FILTER)
         else
             f.empty:SetText("")
         end
-        local res = state.results
-        if res and memberMode() then
+        local res = results()
+        if needImport then
+            f.summary:SetText("")
+        elseif res and memberMode() then
             local chars, online, players = 0, 0, 0
             for _, row in ipairs(res.rows) do
                 if row.player then
@@ -2265,6 +2444,18 @@ local function create(parent)
         end
     end
     onToggle = f.Update
+
+    -- the guild window tab shows this list in a narrower frame
+    function f.SetCompact(on)
+        f.compact = on and true or false
+        useMemberResults = f.compact
+        f.modeKey = nil
+    end
+    f:SetScript("OnSizeChanged", function()
+        if f.compact and f:IsShown() then
+            f.Update()
+        end
+    end)
 
     -- unfold everything whenever the main window is opened
     local main = _G.TheGuildRegistrarFrame
