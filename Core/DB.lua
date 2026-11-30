@@ -238,6 +238,7 @@ local function clearDiscordData(g, withRoles)
     g.import = nil
     g.decisions = nil
     g.pendingNotes = nil
+    g.onlineConflicts = nil -- based on the assignments
     ensureDecisions(g)
     if withRoles then
         g.dungeonRoles = { manual = {} }

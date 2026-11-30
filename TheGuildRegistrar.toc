@@ -42,6 +42,7 @@ Core\Protect.lua
 Data\Roster.lua
 Data\Notes.lua
 Data\PendingNotes.lua
+Data\OnlineConflicts.lua
 Data\RankChange.lua
 Core\Engine.lua
 

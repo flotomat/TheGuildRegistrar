@@ -174,6 +174,9 @@ function Engine.Run()
             rankNames = state.rankNames,
             members = res.members,
         })
+        if not memberMode then
+            res.summary.withAdvice = res.summary.withAdvice + ns.OnlineConflicts.Evaluate(res.rows, g)
+        end
         res.rosterCount = #roster
         res.memberMode = memberMode
         return res
@@ -214,7 +217,7 @@ function Engine.Refresh()
 end
 
 -- Called on GUILD_ROSTER_UPDATE.
-local pendingTimer
+local pendingTimer, scanTimer
 function Engine.OnRosterUpdate()
     if state.awaitingRoster then
         state.awaitingRoster = false
@@ -225,6 +228,17 @@ function Engine.OnRosterUpdate()
     local function visible()
         return (ns.UI and ns.UI.IsShown and ns.UI.IsShown())
             or (ns.Companion and ns.Companion.IsShown and ns.Companion.IsShown())
+    end
+    -- characters of one player online at the same time: remembered even while the window is closed
+    if not scanTimer and state.results and not state.results.memberMode then
+        scanTimer = true
+        C_Timer.After(5, function()
+            scanTimer = nil
+            local res = state.results
+            if res and not res.memberMode and ns.OnlineConflicts.Scan(ns.DB.Guild(), res.rows) and visible() then
+                Engine.Run()
+            end
+        end)
     end
     if visible() and not pendingTimer then
         pendingTimer = true

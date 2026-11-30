@@ -37,10 +37,10 @@ end
 Demo.ROSTER = {
     char("Wurstinator", 3, "WARRIOR", 60, "Wursti", "Tank", true),
     char("Wurstbrot", 5, "MAGE", 34, "Twink von Wurstinator", ""),
-    char("Heilkraut", 4, "PRIEST", 40, "Heiler", "DC: Jens"),
+    char("Heilkraut", 4, "PRIEST", 40, "Heiler", "DC: Jens", true),
     char("Rolf", 2, "PALADIN", 60, "Fluffy, Tank", "DC: Fluffy", true),
     char("Gamblergirl", 4, "PRIEST", 60, "Anna, Heiler", ""),
-    char("Annaheal", 5, "DRUID", 42, "Anna Twink", ""),
+    char("Annaheal", 5, "DRUID", 42, "Anna Twink", "", true),
     char("Rüdiger", 4, "WARLOCK", 58, "Schweini, BB/Schmied", ""),
     char("Motzhard", 3, "ROGUE", 60, "", "Nils", true),
     char("Körperklaus", 4, "HUNTER", 51, "", ""),

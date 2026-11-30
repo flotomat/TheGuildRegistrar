@@ -27,7 +27,7 @@ Rules:
 
 ## Assignment code `TGRD1`
 
-The Comparison tab (**Share assignments**) turns the manual decisions of an officer into a code that other officers paste into the Import tab. The decisions are merged: shared entries replace own decisions for the same characters, everything else is kept. Same escaping as above.
+The Member list tab (**Share assignments**) turns the manual decisions of an officer into a code that other officers paste into the Import tab. The decisions are merged: shared entries replace own decisions for the same characters, everything else is kept. Same escaping as above.
 
 ```
 #TGRD1;2026-11-25T12:00:00Z;My Guild

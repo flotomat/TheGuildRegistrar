@@ -84,6 +84,50 @@ local function altChars(row)
     return list
 end
 
+local function onlineFilter()
+    return filters().onlineOnly == true
+end
+
+-- Online filter with "all characters": the offline characters of online players are listed, too.
+local function onlineAll()
+    return onlineFilter() and filters().onlineAllChars == true
+end
+
+-- Alts shown as child rows: with the online filter only the online ones (they are always unfolded).
+local function shownAlts(row)
+    local list = altChars(row)
+    if not onlineFilter() or onlineAll() then
+        return list
+    end
+    local out = {}
+    for _, c in ipairs(list) do
+        if c.online then
+            out[#out + 1] = c
+        end
+    end
+    return out
+end
+
+-- How a character is shown with the online filter: nil (normal), "grey" (an offline main that is
+-- only listed because one of its alts is online; full information, no colours) or "soft" (with
+-- "all characters": an offline character in colour, but faded, so the played one stands out).
+local SOFT_ALPHA = 0.6
+local function dimOf(c)
+    if not c or c.online or not onlineFilter() then
+        return nil
+    end
+    return onlineAll() and "soft" or "grey"
+end
+
+-- Strips the colour codes of a text and shows it in grey (textures stay).
+local function greyText(text)
+    if not text or text == "" then
+        return text
+    end
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    return "|cff808080" .. text .. "|r"
+end
+
 local function rowKey(row)
     return row.player and row.player.id or nil
 end
@@ -112,6 +156,9 @@ local function adviceText(e)
             L["DROLE_SOURCE_" .. (e.method or "public"):upper()], tostring(e.b or "?"))
     elseif code == "DROLE_GENERIC" or code == "DROLE_TOO_MANY" then
         return string.format(L["ADV_" .. code], L["DROLE_SOURCE_" .. (e.method or "public"):upper()])
+    elseif code == "ONLINE_CONFLICT" then
+        return string.format(L.ADV_ONLINE_CONFLICT, e.a or "?", e.b or "?",
+            e.last and date(L.CONFLICT_DATE_FORMAT, e.last) or "?")
     elseif code == "DROLE_CONFLICT" then
         return string.format(L.ADV_DROLE_CONFLICT,
             L["DROLE_SOURCE_" .. (e.method or "manual"):upper()], W.RoleNames(e.roles),
@@ -183,7 +230,7 @@ local function playerText(row)
         return "|cff777777-|r"
     end
     local s = charText(p.main) .. string.format(" |cff888888%s|r", p.main.level or "")
-    local n = #altChars(row)
+    local n = #altChars(row) -- always all alts, also with the online filter
     if n > 0 then
         s = s .. string.format(" |cff33dd33(+%d)|r", n)
     end
@@ -510,6 +557,32 @@ local function matchesRole(row, role)
     return false
 end
 
+-- Sort rows by the column the user chose (ties: Discord name, then character).
+local function sortRows(out, member)
+    local fl = filters()
+    local key, asc = fl.sortKey or "status", fl.sortAsc ~= false
+    if key == "expand" then
+        key = "status"
+    end
+    if member and (key == "status" or key == "discord" or key == "hints") then
+        key = "char"
+    end
+    ns.Util.stableSort(out, function(a, b)
+        local va, vb = sortValue(a, key), sortValue(b, key)
+        if va == vb then
+            local sa, sb = sortValue(a, "discord"), sortValue(b, "discord")
+            if sa == sb then
+                return sortValue(a, "char") < sortValue(b, "char")
+            end
+            return sa < sb
+        end
+        if asc then
+            return va < vb
+        end
+        return va > vb
+    end)
+end
+
 local function filteredRows()
     local res = ns.state.results
     if not res then
@@ -560,35 +633,15 @@ local function filteredRows()
             out[#out + 1] = row
         end
     end
-    local key, asc = f.sortKey or "status", f.sortAsc ~= false
-    if key == "expand" then
-        key = "status"
-    end
-    if member and (key == "status" or key == "discord" or key == "hints") then
-        key = "char"
-    end
-    ns.Util.stableSort(out, function(a, b)
-        local va, vb = sortValue(a, key), sortValue(b, key)
-        if va == vb then
-            local sa, sb = sortValue(a, "discord"), sortValue(b, "discord")
-            if sa == sb then
-                return sortValue(a, "char") < sortValue(b, "char")
-            end
-            return sa < sb
-        end
-        if asc then
-            return va < vb
-        end
-        return va > vb
-    end)
+    sortRows(out, member)
 
     -- insert unfolded alts below their main (a search that hits an alt unfolds it, too)
     local items = {}
     for _, row in ipairs(out) do
         items[#items + 1] = row
-        local alts = altChars(row)
+        local alts = shownAlts(row)
         if #alts > 0 then
-            local open = isOpen(row)
+            local open = isOpen(row) or onlineFilter()
             if not open and searching then
                 for _, fld in ipairs(searchHits(row)) do
                     if fld.owner then
@@ -605,6 +658,20 @@ local function filteredRows()
         end
     end
     return items, out, hidden
+end
+
+-- The export always contains every row, whatever the filters show (sorted like the list).
+local function exportRows()
+    local res = ns.state.results
+    local out = {}
+    local member = memberMode()
+    for _, row in ipairs(res and res.rows or {}) do
+        if not member or row.player then
+            out[#out + 1] = row
+        end
+    end
+    sortRows(out, member)
+    return out
 end
 
 -- Tooltip ----------------------------------------------------------------------------
@@ -688,7 +755,7 @@ local function showMemberTooltip(owner, row)
         GameTooltip:AddLine(L.TOOLTIP_FOUND_IN .. " " .. found, 0.4, 1, 0.4, true)
     end
     GameTooltip:AddLine(" ")
-    if #altChars(row) > 0 then
+    if #shownAlts(row) > 0 and not onlineFilter() then
         GameTooltip:AddLine(L.TOOLTIP_EXPAND, 0.5, 0.5, 0.5, true)
     end
     GameTooltip:AddLine(L.TOOLTIP_RIGHTCLICK, 0.5, 0.5, 0.5)
@@ -784,7 +851,7 @@ local function showRowTooltip(owner, row)
         end
     end
     GameTooltip:AddLine(" ")
-    if #altChars(row) > 0 then
+    if #shownAlts(row) > 0 and not onlineFilter() then
         GameTooltip:AddLine(L.TOOLTIP_EXPAND, 0.5, 0.5, 0.5, true)
     end
     GameTooltip:AddLine(L.TOOLTIP_RIGHTCLICK, 0.5, 0.5, 0.5)
@@ -1315,6 +1382,22 @@ local function addCharActions(items, row, c)
     end, naChar)
 end
 
+-- Characters of one player that were online at the same time: mark as clarified.
+local function addConflictActions(items, row)
+    local list = ns.OnlineConflicts.ForRow(row)
+    if #list == 0 then
+        return
+    end
+    items[#items + 1] = section(L.MENU_SECTION_CONFLICT)
+    for _, e in ipairs(list) do
+        local key = e.key
+        items[#items + 1] = entry(string.format(L.MENU_CONFLICT_DISMISS, e.a, e.b), function()
+            ns.OnlineConflicts.Dismiss(key)
+            ns.Engine.Run()
+        end)
+    end
+end
+
 -- List section: ignore, copy names.
 local function addListActions(items, row, c, isChild)
     local E = ns.Engine
@@ -1395,6 +1478,7 @@ local function openMenu(row, c, isChild, colKey)
         addAssignActions(items, row, c, isChild)
         items[#items + 1] = section(string.format(L.MENU_SECTION_CHAR, c and c.name or "-"))
         addAltActions(items, row, c)
+        addConflictActions(items, row)
     elseif colKey == "roles" then
         items[#items + 1] = section(L.MENU_DUNGEON_ROLES)
         addAll(roleEntries(c))
@@ -1407,6 +1491,7 @@ local function openMenu(row, c, isChild, colKey)
     else
         addAssignActions(items, row, c, isChild)
         addCharActions(items, row, c)
+        addConflictActions(items, row)
         addListActions(items, row, c, isChild)
     end
     items[#items + 1] = { text = CLOSE or "Close" }
@@ -1690,10 +1775,15 @@ local function updateRow(row, data)
         row.cols[8]:SetText(charRankText(parent, c))
         row.cols[9]:SetText(#(c.advice or {}) > 0 and ("|cffffaa44" .. shortList(c.advice) .. "|r") or "")
         updateNoteButtons(row, parent, c)
+        local alpha = dimOf(c) and SOFT_ALPHA or 1
+        for _, fs in ipairs(row.cols) do
+            fs:SetAlpha(alpha)
+        end
         return
     end
     setIndent(row, 0)
-    if #altChars(data) > 0 then
+    -- the online filter always unfolds the online alts: no [+] / [-]
+    if #shownAlts(data) > 0 and not onlineFilter() then
         row.toggle.text:SetText(isOpen(data) and "-" or "+")
         row.toggle:Show()
     else
@@ -1711,6 +1801,16 @@ local function updateRow(row, data)
     updateNoteButtons(row, data, data.player and data.player.main)
     local adv = memberMode() and {} or rowAdvice(data)
     row.cols[9]:SetText(#adv > 0 and ("|cffffaa44" .. shortList(adv) .. "|r") or "")
+    -- offline main of an online alt (online filter): grey text and faded icons, or faded colours
+    local dim = dimOf(data.player and data.player.main)
+    for i, fs in ipairs(row.cols) do
+        if dim == "grey" then
+            fs:SetText(greyText(fs:GetText()))
+            fs:SetAlpha((i == COL_INDEX.roles or i == COL_INDEX.profs) and 0.5 or 1)
+        else
+            fs:SetAlpha(dim and SOFT_ALPHA or 1)
+        end
+    end
 end
 
 local function create(parent)
@@ -1818,12 +1918,28 @@ local function create(parent)
     local onlineCb = W.Check(f, L.FILTER_ONLINE, function(_, checked)
         fl.onlineOnly = checked
         f.Update()
-    end)
+    end, W.LocText("FILTER_ONLINE_TOOLTIP"))
     onlineCb:SetPoint("LEFT", hintCb.label, "RIGHT", 16, 0)
     onlineCb:SetChecked(fl.onlineOnly)
 
+    -- addition to the online filter: all characters of the online players
+    local onlineAllCb = W.Check(f, L.FILTER_ONLINE_ALL, function(_, checked)
+        fl.onlineAllChars = checked
+        f.Update()
+    end, W.LocText("FILTER_ONLINE_ALL_TOOLTIP"))
+    onlineAllCb:SetPoint("LEFT", onlineCb.label, "RIGHT", 6, 0)
+    onlineAllCb:SetChecked(fl.onlineAllChars)
+    local function refreshOnlineAll()
+        onlineAllCb:SetEnabled(fl.onlineOnly == true)
+        if fl.onlineOnly then
+            onlineAllCb.label:SetTextColor(1, 1, 1)
+        else
+            onlineAllCb.label:SetTextColor(0.5, 0.5, 0.5)
+        end
+    end
+
     local searchLabel = W.Label(f, L.FILTER_SEARCH, "GameFontNormal")
-    searchLabel:SetPoint("LEFT", onlineCb.label, "RIGHT", 24, 0)
+    searchLabel:SetPoint("LEFT", onlineAllCb.label, "RIGHT", 24, 0)
     local searchBox = W.SearchBox(f, 200, 20, L.SEARCH_PLACEHOLDER)
     searchBox:SetPoint("LEFT", searchLabel, "RIGHT", 10, 0)
     searchBox:SetText(fl.search or "")
@@ -1965,12 +2081,12 @@ local function create(parent)
     refresh:SetPoint("BOTTOMLEFT", 2, 4)
 
     local export = W.Button(f, L.BTN_EXPORT, 140, 24, function()
-        ns.Dialogs.ShowCopy(L.BTN_EXPORT, exportText(f.parentRows or {}, false))
+        ns.Dialogs.ShowCopy(L.BTN_EXPORT, exportText(exportRows(), false))
     end)
     export:SetPoint("LEFT", refresh, "RIGHT", 8, 0)
 
     local exportNames = W.Button(f, L.BTN_EXPORT_NAMES, 140, 24, function()
-        ns.Dialogs.ShowCopy(L.BTN_EXPORT_NAMES, exportText(f.parentRows or {}, true))
+        ns.Dialogs.ShowCopy(L.BTN_EXPORT_NAMES, exportText(exportRows(), true))
     end)
     exportNames:SetPoint("LEFT", export, "RIGHT", 8, 0)
 
@@ -2009,6 +2125,7 @@ local function create(parent)
         rankCb:SetChecked(false)
         hintCb:SetChecked(false)
         onlineCb:SetChecked(false)
+        onlineAllCb:SetChecked(false)
         showAllHits = false
         searchBox:SetText("")
         searchBox:ClearFocus()
@@ -2056,6 +2173,7 @@ local function create(parent)
     function f.Update()
         local state = ns.state
         applyMode()
+        refreshOnlineAll()
         for _, b in ipairs(f.headerButtons) do
             if b.col.key == "expand" then
                 b.text:SetText("+")

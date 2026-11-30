@@ -52,7 +52,7 @@ One-time setup takes about 10 minutes. You need:
 
 1. Choose your server and click **Export to clipboard**.
 2. In WoW, type `/tgr` (or open it via **Options → AddOns → The Guild Registrar**), open the **Import** tab, click into the text field, press **Ctrl+V** (Mac: **Cmd+V**) and click **Import**.
-3. The **Comparison** tab shows the result.
+3. The **Member list** tab shows the result.
 
 The export is **not saved to a file**: it is only in your clipboard and on the app's page and is gone when you close the app.
 
@@ -66,7 +66,7 @@ To update the list later: start the app → **Export to clipboard** → paste in
 - **alts** hold an alt rank or have a note like `alt of Wurstinator` / `Twink Wurstinator` (an alt whose note names the Discord account is found as well),
 - optionally the Discord names follow a **naming rule** such as `Nickname | Main`.
 
-Which notes are read is shown above the list in the Comparison tab (*Assignment by character names and: ...*) and can be switched there or under Options > General. Notes that are not used are shown in grey. Manual assignments are the **fallback** for single cases (see below) and can be shared with other officers.
+Which notes are read is shown above the list in the Member list tab (*Assignment by character names and: ...*) and can be switched there or under Options > General. Notes that are not used are shown in grey. Manual assignments are the **fallback** for single cases (see below) and can be shared with other officers.
 
 The **Options** tab has four sub tabs:
 
@@ -74,8 +74,10 @@ The **Options** tab has four sub tabs:
 - **Ranks**: assign each Discord role to the guild rank it stands for, mark the Discord roles of guests (e.g. *Guest*) and alt ranks.
 - **Dungeon roles**: sources and their order, keywords, overview of the classes (see below).
 - **Notes**: four templates (main/alt × public/officer note) with one "check" box per note (off: no check, no suggestions), plus the abbreviations for dungeon roles and professions. Defaults: officer note `DC: {discord}` or `Alt {discord}` (an officer keeps the Discord link up to date once), public note `{roles} | {professions}`, e.g. `Tank/mDD | BS/Mining`; empty placeholders leave no separators behind. The abbreviations follow the game language (English or German) and can be changed. Professions are read from the notes (English and German names and common abbreviations); the note check recognizes dungeon roles and professions in any known spelling.
-- In the **Comparison** tab, the column *To change* (and the tooltip) tells you what to fix: guild rank, alt status, guild note, assignment, Discord name. Click **+** to show the alts of a player.
-- The **search** in the Comparison tab covers all columns (Discord name and roles, character, realm, dungeon roles, both notes, rank, class, level, status, hints). With several words, all of them must appear. Upper/lower case, umlauts (`koerper` finds *Körper*), accents and apostrophes do not matter, parts of words are found, and from 4 letters on one typo is tolerated (can be switched off under Options > General). Hits hidden by other filters are counted above the list and can be shown with a click; the tooltip tells where the hit is.
+- In the **Member list** tab, the column *To change* (and the tooltip) tells you what to fix: guild rank, alt status, guild note, assignment, Discord name. Click **+** to show the alts of a player.
+- The **Online** filter only shows characters that are online right now. If a player is online on an alt, their main is shown greyed out above it (with all details); their other alts are hidden. With **All characters**, all characters of the online players are shown, the ones not being played a little paler. Filters only change the list - the export always contains the whole list.
+- **Online at the same time:** if two characters that the addon counts as the same player are online at the same time, the assignment is probably wrong. The addon remembers this (also with the window closed, once the list was loaded) and shows it as a hint until the assignment is fixed. If both really belong together (e.g. a second account), mark it as clarified by right-click.
+- The **search** in the Member list tab covers all columns (Discord name and roles, character, realm, dungeon roles, both notes, rank, class, level, status, hints). With several words, all of them must appear. Upper/lower case, umlauts (`koerper` finds *Körper*), accents and apostrophes do not matter, parts of words are found, and from 4 letters on one typo is tolerated (can be switched off under Options > General). Hits hidden by other filters are counted above the list and can be shown with a click; the tooltip tells where the hit is.
 - **Right-click** an entry (or an alt below it). What the menu offers depends on the column:
   - *Status*, *Discord*, *Character*: assignments (Discord member, alt / main),
   - *Dungeon* and *Professions*: only the dungeon roles or professions of that character,
@@ -95,7 +97,7 @@ The **Options** tab has four sub tabs:
 
   A generic "DD"/"DPS" is resolved by the class if it has only one kind of DD (e.g. Rogue → melee, Mage → ranged); for Hunter, Druid and Shaman you get a hint. Specializations are not evaluated. Contradicting sources and roles the class does not have show up as hints. Manual dungeon roles are passed on with *Share assignments* and are kept when the Discord data is deleted (unless *Also delete manual dungeon roles* is checked).
 - **Delete protection**: before an action removes or overwrites manual work, a warning lists what would be lost (e.g. *Fixed assignments: 3*, *Ignored characters: 1*, *changed settings*), with only two buttons: Cancel and e.g. Delete. This covers deleting imported data, resets (Discord member, alt/main, settings), removing a confirmation, separating, replacing a fixed assignment by another Discord member and taking over a shared code that overwrites your own decisions.
-- **Share assignments** (Comparison tab) creates a code with your manual decisions. Give it to other officers, e.g. as a text file in Discord; they paste it into their **Import** tab and confirm. Shared entries replace their own decisions for the same characters. The code contains Discord names and assignments - only share it with people who may see them.
+- **Share assignments** (Member list tab) creates a code with your manual decisions. Give it to other officers, e.g. as a text file in Discord; they paste it into their **Import** tab and confirm. Shared entries replace their own decisions for the same characters. The code contains Discord names and assignments - only share it with people who may see them.
 - **Preparing guild notes**: addons may not write guild notes in WoW: Forever, so the addon prepares the text and you paste it in Blizzard's guild window:
   1. In the *Notes* column, every character has three buttons: prepare the public note, the officer note (each in a dialog with a 31-byte counter and the template suggestion), or both automatically from the templates. **Prepare notes ...** at the bottom does this for all characters whose note does not fit the template (from a chosen status, default *certain*); prepared notes are kept. Prepared texts are shown in gold.
   2. Open the guild window (Roster). A panel next to it shows the prepared notes of the selected member (click to edit) and who else has prepared notes.

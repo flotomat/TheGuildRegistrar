@@ -53,11 +53,11 @@ Normalisierung (Umlaute doppelt: ä→a und ä→ae, Emojis/Symbole weg, CamelCa
 
 ## Offen / beim Testen im Spiel prüfen
 
-1. TOC-Interface `16001` mit `/dump (select(4, GetBuildInfo()))` verifizieren.
-2. Optik der Fenster (Positionen, Schriftgrößen) im echten Client.
-3. ~~Schreiben von Notizen mit echter Gilde~~ (geklärt: in Forever für Addons gesperrt, siehe Erkenntnisse unten).
-4. Echte Discord-Daten des eigenen Servers; danach ggf. Gewichte/Schwellwerte nachjustieren.
-5. ~~CurseForge-Projekt anlegen, `## X-Curse-Project-ID` in die TOC eintragen~~ (erledigt: 1829301), API-Token als GitHub-Secret `CF_API_KEY` hinterlegen.
+1. ~~TOC-Interface `16001` verifizieren~~ (erledigt: Addon wird als WoW: Forever-Addon erkannt).
+2. ~~Optik der Fenster (Positionen, Schriftgrößen) im echten Client~~ (passt vorerst; generelle Überarbeitung der Optik folgt später).
+3. ~~Schreiben von Notizen mit echter Gilde~~ (geklärt: in Forever für Addons gesperrt, siehe Erkenntnisse unten – wird so hingenommen).
+4. Echte Discord-Daten des eigenen Servers; danach ggf. Gewichte/Schwellwerte nachjustieren (Test läuft seit 2026-11-30, Werte folgen).
+5. ~~CurseForge-Projekt anlegen, `## X-Curse-Project-ID` in die TOC eintragen, API-Token als GitHub-Secret `CF_API_KEY` hinterlegen~~ (erledigt: 1829301, Secret hinterlegt).
 
 ## Erweiterungen (Plan vom 2026-11-28)
 

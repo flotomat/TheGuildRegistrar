@@ -157,6 +157,7 @@ ns.DEFAULT_FILTERS = {
     rankMismatch = false,
     ruleIssues = false,
     onlineOnly = false,
+    onlineAllChars = false, -- with onlineOnly: also the offline characters of online players
     dungeonRole = "all", -- "all" | "tank" | "heal" | "melee" | "ranged" | "none"
     profession = "all", -- "all" | profession key | "none"
     search = "",
