@@ -133,7 +133,7 @@ ns.DEFAULT_SETTINGS = {
         twinkOfficer = GERMAN and "Twink {discord}" or "Alt {discord}",
     },
     -- revision of the defaults above: older saved defaults are updated (see DB.lua)
-    defaultsRev = 6,
+    defaultsRev = 7,
 
     -- prepared notes (guild window companion, copy box, tick-off feedback, mass preparation)
     notesCompanion = true,

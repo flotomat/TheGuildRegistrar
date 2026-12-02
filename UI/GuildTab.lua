@@ -116,15 +116,24 @@ local function columnTabs()
 end
 GuildTab._columnTabs = columnTabs
 
--- A click on another side tab (Blizzard's or another addon's) hides our panel.
+-- A click on another side tab (Blizzard's or another addon's) hides our panel, so that tab's view
+-- shows. OnClick covers the normal case; OnMouseUp (with the mouse still over the tab) also covers
+-- a tab that is already selected and may be disabled by its owner (no OnClick then) - e.g. a click
+-- on Blizzard's "Roster" tab while the roster sits below our panel.
 local clickHooked = {}
+local function leave()
+    if panel and panel:IsShown() then
+        GuildTab.Deactivate()
+    end
+end
 local function hookClicks(list)
     for _, t in ipairs(list) do
         if not clickHooked[t] and t.HookScript then
             clickHooked[t] = true
-            t:HookScript("OnClick", function()
-                if panel and panel:IsShown() then
-                    GuildTab.Deactivate()
+            t:HookScript("OnClick", leave)
+            t:HookScript("OnMouseUp", function(self, button)
+                if button == "LeftButton" and (not self.IsMouseOver or self:IsMouseOver()) then
+                    leave()
                 end
             end)
         end
@@ -499,12 +508,9 @@ local function createTab()
             t:SetBlendMode("ADD")
         end
     end
+    -- only switches on (like Blizzard's tabs): another tab switches back to its view
     tab:SetScript("OnClick", function()
-        if panel and panel:IsShown() then
-            GuildTab.Deactivate()
-        else
-            GuildTab.Activate()
-        end
+        GuildTab.Activate()
     end)
     tab:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")

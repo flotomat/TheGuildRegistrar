@@ -208,9 +208,21 @@ local function updateDefaults6(s)
     end
     s.defaultsRev = 6
 end
+-- 6 -> 7: German abbreviation of herbalism "Krä" -> "KK" (own values are kept)
+local function updateDefaults7(s)
+    updateDefaults6(s)
+    if (s.defaultsRev or 1) >= 7 then
+        return
+    end
+    local profs = s.abbreviations and s.abbreviations.professions
+    if profs and profs.herbalism == "Krä" then
+        profs.herbalism = ns.DEFAULT_SETTINGS.abbreviations.professions.herbalism
+    end
+    s.defaultsRev = 7
+end
 local function updateDefaults(s)
     if (s.defaultsRev or 1) >= 2 then
-        updateDefaults6(s)
+        updateDefaults7(s)
         return
     end
     local function isOld(list, v)
@@ -234,7 +246,7 @@ local function updateDefaults(s)
         roles.heal = new.abbreviations.roles.heal
     end
     s.defaultsRev = 2
-    updateDefaults6(s)
+    updateDefaults7(s)
 end
 
 local function ensureDecisions(g)

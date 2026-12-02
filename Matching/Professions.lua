@@ -25,7 +25,7 @@ Prof.KEYWORDS = {
     enchanting = { "VZ", "Verzauberer", "Verzauberin", "Verzauberkunst", "Verzaubern", "Enchanter", "Enchanting",
         "Enchant", "Ench", "Enc" },
     engineering = { "Ingi", "Ingenieur", "Ingenieurin", "Ingenieurskunst", "Engineer", "Engineering", "Engi", "Eng", "Ing" },
-    herbalism = { "Kräuter", "Kräuterkunde", "Kräutersammler", "Kraut", "Krä", "Herb", "Hrb", "Herbs", "Herbalism", "Herbalist" },
+    herbalism = { "Kräuter", "Kräuterkunde", "Kräutersammler", "Kraut", "Kräu", "KräuK", "Krä", "KK", "Herb", "Hrb", "Herbs", "Herbalism", "Herbalist" },
     leatherworking = { "LW", "LWer", "Leder", "Lederer", "Lederverarbeitung", "Lederverarbeiter", "Leatherworker",
         "Leatherworking" },
     mining = { "BB", "Bergbau", "Bergbauer", "Miner", "Mining", "Min" },
