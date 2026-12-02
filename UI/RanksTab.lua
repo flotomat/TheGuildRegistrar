@@ -36,7 +36,7 @@ end
 local function create(parent)
     local f = CreateFrame("Frame", nil, parent)
 
-    local intro = W.Localized(W.Label(f, "", "GameFontHighlight"), "RANKS_INTRO")
+    local intro = W.Label(f, "", "GameFontHighlight")
     intro:SetPoint("TOPLEFT", 8, -8)
     intro:SetWidth(990)
     intro:SetJustifyV("TOP")
@@ -128,6 +128,9 @@ local function create(parent)
     local headTwink = W.Localized(W.Label(f, "", "GameFontNormalSmall"), "RANKS_COL_TWINK")
     headTwink:SetPoint("TOPLEFT", rx + 4, -82)
 
+    -- guild members only see the {alt} ranks: the Discord side and the rank check are for officers
+    f.officerOnly = { leftTitle, headRole, headRank, headGuest, list, orderHint }
+
     f.rankChecks = {}
     for i = 1, 10 do
         local cb = W.Check(f, "", function(self, checked)
@@ -171,12 +174,28 @@ local function create(parent)
     end, W.LocText("RANKS_ACCEPT_TWINK_TOOLTIP"))
     W.Localized(f.acceptTwink.label, "RANKS_ACCEPT_TWINK")
     f.acceptTwink:SetPoint("TOPLEFT", f.minCycle, "BOTTOMLEFT", 0, -10)
+    for _, w in ipairs({ minLabel, f.minCycle, f.acceptTwink }) do
+        f.officerOnly[#f.officerOnly + 1] = w
+    end
 
     function f.Update()
         local s, g = settings()
+        local officer = not ns.UI.IsMemberMode()
+        intro:SetText(officer and L.RANKS_INTRO or L.RANKS_INTRO_MEMBER)
+        for _, w in ipairs(f.officerOnly) do
+            w:SetShown(officer)
+        end
+        rightTitle:ClearAllPoints()
+        rightTitle:SetPoint("TOPLEFT", officer and rx or 8, -56)
+        headTwink:ClearAllPoints()
+        headTwink:SetPoint("TOPLEFT", (officer and rx or 8) + 4, -82)
+        for i, cb in ipairs(f.rankChecks) do
+            cb:ClearAllPoints()
+            cb:SetPoint("TOPLEFT", officer and rx or 8, -100 - (i - 1) * 26)
+        end
         local roles = (g and g.import and g.import.roles) or {}
         list:SetItems(roles)
-        f.noRoles:SetShown(#roles == 0)
+        f.noRoles:SetShown(officer and #roles == 0)
         local ranks = ns.state.rankNames or {}
         if #ranks == 0 then
             ranks = ns.Roster.RankNames()
@@ -202,4 +221,4 @@ local function refresh(f)
     f.Update()
 end
 
-ns.UI.RegisterSettingsPage({ key = "ranks", order = 2, title = L.SETTINGS_PAGE_RANKS, create = create, refresh = refresh })
+ns.UI.RegisterSettingsPage({ key = "ranks", order = 2, both = true, title = L.SETTINGS_PAGE_RANKS, create = create, refresh = refresh })

@@ -133,7 +133,7 @@ ns.DEFAULT_SETTINGS = {
         twinkOfficer = GERMAN and "Twink {discord}" or "Alt {discord}",
     },
     -- revision of the defaults above: older saved defaults are updated (see DB.lua)
-    defaultsRev = 4,
+    defaultsRev = 6,
 
     -- prepared notes (guild window companion, copy box, tick-off feedback, mass preparation)
     notesCompanion = true,
@@ -166,7 +166,7 @@ ns.DEFAULT_FILTERS = {
     rankMismatch = false,
     ruleIssues = false,
     onlineOnly = false,
-    onlineAllChars = false, -- with onlineOnly: also the offline characters of online players
+    charType = "all", -- characters listed: "all" | "twinks" (main greyed above) | "mains"
     dungeonRole = "all", -- "all" | "tank" | "heal" | "melee" | "ranged" | "none"
     profession = "all", -- "all" | profession key | "none"
     search = "",

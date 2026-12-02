@@ -574,11 +574,65 @@ local function createMember(parent)
     end, W.LocText("OPT_ORPHANS_TOOLTIP"))
     controls.orphans:SetPoint("TOPLEFT", x, y - 212)
 
+    -- how alts are recognized (the same settings as the officers' General page; ranks, dungeon role
+    -- words and abbreviations have their own pages). Officers pass them on (Share settings).
+    local x2 = 520
+    section(f, "OPT_SECTION_TWINKS", x2, y - 60)
+    controls.twinkByRank = W.Check(f, L.OPT_TWINK_BY_RANK, function(_, v)
+        settings().twinkByRank = v
+        rerun()
+    end, W.LocText("OPT_TWINK_BY_RANK_TOOLTIP"))
+    controls.twinkByRank:SetPoint("TOPLEFT", x2, y - 82)
+    controls.twinkByNote = W.Check(f, L.OPT_TWINK_BY_NOTE, function(_, v)
+        settings().twinkByNote = v
+        rerun()
+    end, W.LocText("OPT_TWINK_BY_NOTE_TOOLTIP"))
+    controls.twinkByNote:SetPoint("TOPLEFT", x2 + 230, y - 82)
+    local pLabel = W.Localized(W.Label(f, "", "GameFontNormal"), "OPT_TWINK_PATTERNS")
+    pLabel:SetPoint("TOPLEFT", x2 + 4, y - 112)
+    local pBox, pEdit = W.MultiLine(f, 470, 100)
+    pBox:SetPoint("TOPLEFT", pLabel, "BOTTOMLEFT", -4, -4)
+    W.Tooltip(pBox, L.OPT_TWINK_PATTERNS, W.LocText("OPT_TWINK_PATTERNS_HINT"))
+    controls.patterns = pEdit
+    local sLabel = W.Label(f, L.OPT_STOPWORDS, "GameFontNormal")
+    sLabel:SetPoint("TOPLEFT", pBox, "BOTTOMLEFT", 4, -10)
+    local sBox, sEdit = W.MultiLine(f, 470, 100)
+    sBox:SetPoint("TOPLEFT", sLabel, "BOTTOMLEFT", -4, -4)
+    W.Tooltip(sBox, L.OPT_STOPWORDS, L.OPT_STOPWORDS_HINT)
+    controls.stopwords = sEdit
+    local apply = W.Button(f, L.OPT_APPLY_LISTS, 200, 24, function()
+        local s = settings()
+        s.twinkPatterns = ns.Util.linesToList(pEdit:GetText())
+        local words = {}
+        for _, line in ipairs(ns.Util.linesToList(sEdit:GetText())) do
+            for w in line:gmatch("[^,;%s]+") do
+                words[#words + 1] = w
+            end
+        end
+        s.stopwords = words
+        pEdit:ClearFocus()
+        sEdit:ClearFocus()
+        f.Load()
+        rerun()
+    end)
+    apply:SetPoint("TOPLEFT", sBox, "BOTTOMLEFT", 0, -8)
+    local more = W.Label(f, "", "GameFontDisableSmall")
+    more:SetPoint("TOPLEFT", x + 4, y - 250)
+    more:SetWidth(480)
+    more:SetJustifyV("TOP")
+
     function f.Load()
         intro:SetText(L.OPT_MEMBER_INTRO)
+        more:SetText(L.OPT_MEMBER_MORE)
         local s = settings()
         if not s then
             return
+        end
+        controls.twinkByRank:SetChecked(s.twinkByRank ~= false)
+        controls.twinkByNote:SetChecked(s.twinkByNote ~= false)
+        if not (pEdit:HasFocus() or sEdit:HasFocus()) then
+            pEdit:SetText(ns.Util.listToLines(s.twinkPatterns))
+            sEdit:SetText(table.concat(s.stopwords or {}, ", "))
         end
         controls.altTerm.Refresh()
         controls.searchTypos:SetChecked(s.searchTypos ~= false)
@@ -596,8 +650,12 @@ local function refreshMember(f)
 end
 
 -- Container: sub tabs above the pages --------------------------------------------------------
--- In member mode only the pages marked `member` are offered, otherwise only the others.
+-- In member mode only the pages marked `member` are offered, otherwise only the others; pages
+-- marked `both` are offered in both modes.
 local function pageAllowed(def)
+    if def.both then
+        return true
+    end
     return (def.member and true or false) == ns.UI.IsMemberMode()
 end
 local function createContainer(parent)
@@ -682,7 +740,7 @@ local function createContainer(parent)
             end
         end
         f.current = found.key
-        if ns.db and not found.member then
+        if ns.db and not ns.UI.IsMemberMode() then
             ns.db.ui.settingsPage = found.key
         end
     end
@@ -698,6 +756,6 @@ end
 ns.UI.RegisterSettingsPage({ key = "member", order = 0, member = true, title = L.SETTINGS_PAGE_MEMBER, create = createMember, refresh = refreshMember })
 ns.UI.RegisterSettingsPage({ key = "general", order = 1, title = L.SETTINGS_PAGE_GENERAL, create = createGeneral, refresh = refreshGeneral })
 ns.UI.RegisterSettingsPage({ key = "notes", order = 4, title = L.SETTINGS_PAGE_NOTES, create = createNotes, refresh = refreshNotes })
-ns.UI.RegisterSettingsPage({ key = "abbreviations", order = 5, title = L.SETTINGS_PAGE_ABBR, create = createAbbr, refresh = refreshAbbr })
+ns.UI.RegisterSettingsPage({ key = "abbreviations", order = 5, both = true, title = L.SETTINGS_PAGE_ABBR, create = createAbbr, refresh = refreshAbbr })
 ns.UI.RegisterTab({ key = "options", order = 4, title = L.TAB_OPTIONS, create = createContainer, refresh = refreshContainer })
 

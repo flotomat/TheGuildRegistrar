@@ -109,6 +109,55 @@ function W.ProfessionNames(list)
     return table.concat(parts, ", ")
 end
 
+-- Last login of a character: the largest unit the game reports ("now", "lt1h", "h", "d", "m",
+-- "y") and its number, or nil if unknown.
+function W.LastOnlineUnit(c)
+    return ns.Search.lastOnlineUnit(c)
+end
+
+-- Colour by age: recent white, weeks to months yellow, a year and more red.
+local LASTON_COLORS = { now = "ff44ff44", lt1h = "ffffffff", h = "ffffffff", d = "ffffffff", m = "ffffcc66",
+    y = "ffff7777" }
+
+-- Short form for the narrow column ("3h", "5T", "2M", "1J"; "jetzt" while online). `plain`: no colour.
+function W.LastOnlineShort(c, plain)
+    local L = ns.L
+    local unit, n = W.LastOnlineUnit(c)
+    if not unit then
+        return ""
+    end
+    local text
+    if unit == "now" then
+        text = L.LASTON_NOW_SHORT
+    elseif unit == "lt1h" then
+        text = "<1" .. L.LASTON_H_SHORT
+    else
+        text = n .. L["LASTON_" .. unit:upper() .. "_SHORT"]
+    end
+    if plain then
+        return text
+    end
+    return "|c" .. LASTON_COLORS[unit] .. text .. "|r"
+end
+
+-- Long form for the tooltip ("vor 3 Tagen", "gerade online").
+function W.LastOnlineLong(c)
+    local L = ns.L
+    local unit, n = W.LastOnlineUnit(c)
+    if not unit then
+        return L.LASTON_UNKNOWN
+    elseif unit == "now" then
+        return L.LASTON_NOW
+    elseif unit == "lt1h" then
+        return L.LASTON_LT1H
+    end
+    local key = "LASTON_" .. unit:upper()
+    if n == 1 then
+        return L[key .. "_1"]
+    end
+    return string.format(L[key], n)
+end
+
 function W.Hex(rgb)
     return string.format("ff%02x%02x%02x", rgb[1] * 255, rgb[2] * 255, rgb[3] * 255)
 end

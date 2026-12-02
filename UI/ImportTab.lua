@@ -44,6 +44,52 @@ local function describeShare(parsed)
     return table.concat(lines, "\n")
 end
 
+-- Import a matching code (#TGRD1) of another officer: parse, confirm (with delete protection),
+-- merge. `setResult(text)` shows parse results, `onDone()` runs after the import.
+function ns.UI.ImportMatchingCode(text, setResult, onDone)
+    local parsed = ns.Share.Parse(text)
+    setResult(describeShare(parsed))
+    if not parsed.ok then
+        return
+    end
+    local c = parsed.counts
+    local msg = string.format(L.SHARE_IMPORT_CONFIRM, parsed.created ~= "" and parsed.created or "-",
+        c.L or 0, c.R or 0, (c.T or 0) + (c.M or 0), (c.ID or 0) + (c.IC or 0))
+    if (c.DR or 0) + (c.PR or 0) > 0 then
+        msg = msg .. "\n\n" .. string.format(L.SHARE_IMPORT_ROLES, c.DR or 0, c.PR or 0)
+    end
+    if (c.NP or 0) + (c.NO or 0) > 0 then
+        msg = msg .. "\n\n" .. string.format(L.SHARE_IMPORT_NOTES, c.NP or 0, c.NO or 0)
+    end
+    local guild = ns.DB.GuildName() or ""
+    if parsed.guild and parsed.guild ~= "" and parsed.guild ~= guild then
+        msg = msg .. "\n\n" .. string.format(L.SHARE_GUILD_OTHER, parsed.guild, guild)
+    end
+    -- own work the code would overwrite or remove -> delete warning
+    local g = ns.DB.Guild()
+    local lost = ns.Protect.Share(g and g.decisions, parsed, g and g.dungeonRoles.manual,
+        g and g.professions.manual, g and g.pendingNotes)
+    ns.Dialogs.ShowDeleteWarning(L.SHARE_IMPORT_TITLE, msg, lost, function()
+        local n = ns.Engine.ImportDecisions(parsed)
+        local done = string.format(L.SHARE_IMPORTED, n)
+        setResult("|cff44ff44" .. done .. "|r")
+        ns.Engine.Print(done)
+        if onDone then
+            onDone()
+        end
+    end, L.PROTECT_OVERWRITE)
+end
+
+-- Show the matching code of the current guild for other officers.
+function ns.UI.ShowMatchingCode()
+    local text, n = ns.Engine.ExportDecisions()
+    if not text or n == 0 then
+        ns.Engine.Print(L.SHARE_EMPTY)
+        return
+    end
+    ns.Dialogs.ShowCopy(L.SHARE_TITLE, text, L.SHARE_HINT)
+end
+
 local function create(parent)
     local f = CreateFrame("Frame", nil, parent)
 
@@ -58,34 +104,19 @@ local function create(parent)
 
     local importBtn = W.Button(f, L.IMPORT_BUTTON, 160, 24, function()
         local text = eb:GetText()
-        -- a code with shared assignments of another officer
+        -- a code with the shared matching work of another officer
         if ns.Share.IsCode(text) then
-            local parsed = ns.Share.Parse(text)
-            f.result:SetText(describeShare(parsed))
-            if parsed.ok then
-                local c = parsed.counts
-                local msg = string.format(L.SHARE_IMPORT_CONFIRM, parsed.created ~= "" and parsed.created or "-",
-                    c.L or 0, c.R or 0, (c.T or 0) + (c.M or 0), (c.ID or 0) + (c.IC or 0))
-                if (c.DR or 0) + (c.PR or 0) > 0 then
-                    msg = msg .. "\n\n" .. string.format(L.SHARE_IMPORT_ROLES, c.DR or 0, c.PR or 0)
-                end
-                local guild = ns.DB.GuildName() or ""
-                if parsed.guild and parsed.guild ~= "" and parsed.guild ~= guild then
-                    msg = msg .. "\n\n" .. string.format(L.SHARE_GUILD_OTHER, parsed.guild, guild)
-                end
-                -- own decisions the code would overwrite or remove -> delete warning
-                local g = ns.DB.Guild()
-                local lost = ns.Protect.Share(g and g.decisions, parsed, g and g.dungeonRoles.manual,
-                    g and g.professions.manual)
-                ns.Dialogs.ShowDeleteWarning(L.SHARE_IMPORT_TITLE, msg, lost, function()
-                    local n = ns.Engine.ImportDecisions(parsed)
-                    local done = string.format(L.SHARE_IMPORTED, n)
-                    f.result:SetText("|cff44ff44" .. done .. "|r")
-                    ns.Engine.Print(done)
-                    eb:SetText("")
-                    eb:ClearFocus()
-                end, L.PROTECT_OVERWRITE)
-            end
+            ns.UI.ImportMatchingCode(text, function(msg)
+                f.result:SetText(msg)
+            end, function()
+                eb:SetText("")
+                eb:ClearFocus()
+            end)
+            return
+        end
+        -- settings belong to the settings page
+        if ns.GuildSettings.IsCode(text) or ns.GuildSettings.IsOfficerCode(text) then
+            f.result:SetText("|cffffaa00" .. L.IMPORT_IS_SETTINGS_CODE .. "|r")
             return
         end
         local parsed = ns.Engine.Import(text)
@@ -107,6 +138,11 @@ local function create(parent)
         ns.UI.SelectTab("results")
     end)
     toResults:SetPoint("LEFT", clearBtn, "RIGHT", 8, 0)
+
+    -- the own matching work as a code for other officers
+    local exportBtn = W.Button(f, L.BTN_SHARE, 180, 24, ns.UI.ShowMatchingCode)
+    exportBtn:SetPoint("LEFT", toResults, "RIGHT", 8, 0)
+    W.Tooltip(exportBtn, L.BTN_SHARE, L.SHARE_HINT)
 
     local side = CreateFrame("Frame", nil, f)
     side:SetPoint("TOPLEFT", box, "TOPRIGHT", 16, 0)

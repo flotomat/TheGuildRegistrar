@@ -406,6 +406,104 @@ local function checkPopup()
     copyBox.edit:HighlightText()
 end
 
+-- Copy box next to Blizzard's guild info editor ---------------------------------------------------
+-- Shown while the officer edits the guild info (not the message of the day) and a prepared guild
+-- info exists (Data/GuildInfo.lua). Only READS Blizzard's frames, like the note copy box.
+
+local infoBox
+local currentInfoFrame
+
+local function createInfoBox()
+    infoBox = CreateFrame("Frame", "TheGuildRegistrarGuildInfoCopy", UIParent, "BackdropTemplate")
+    infoBox:SetSize(400, 250)
+    infoBox:SetFrameStrata("DIALOG")
+    W.Backdrop(infoBox, 0.95)
+    infoBox.title = W.Label(infoBox, L.GI_COPYBOX_TITLE, "GameFontNormal")
+    infoBox.title:SetPoint("TOPLEFT", 10, -8)
+    infoBox.title:SetPoint("RIGHT", -10, 0)
+    local box, eb = W.MultiLine(infoBox, 380, 170)
+    box:SetPoint("TOPLEFT", 10, -26)
+    eb:SetScript("OnTextChanged", function(self, userInput)
+        if userInput then
+            self:SetText(infoBox.text or "")
+            self:HighlightText()
+        end
+    end)
+    eb:SetScript("OnEditFocusGained", function(self)
+        self:HighlightText()
+    end)
+    eb:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    infoBox.edit = eb
+    infoBox.hint = W.Label(infoBox, L.GI_COPYBOX_HINT, "GameFontDisableSmall")
+    infoBox.hint:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -6)
+    infoBox.hint:SetPoint("RIGHT", -10, 0)
+    infoBox.hint:SetJustifyV("TOP")
+    infoBox:Hide()
+end
+
+-- Blizzard's guild info editor that is open (or nil). The Communities window shares one editor for
+-- the message of the day (128 letters) and the guild info; the letter limit tells them apart.
+-- IsVisible, not IsShown: a frame of a hidden parent can still be "shown" - the box must only appear
+-- while the editor is really on screen (it would otherwise cover the guild window and its tabs).
+local function infoEditor()
+    local f = _G.CommunitiesGuildTextEditFrame
+    if f and f:IsVisible() then
+        local isInfo = true
+        pcall(function()
+            local eb = f.Container and f.Container.ScrollFrame and f.Container.ScrollFrame.EditBox
+            local max = eb and eb.GetMaxLetters and eb:GetMaxLetters()
+            if max and max > 0 and max <= 255 then
+                isInfo = false
+            end
+        end)
+        if isInfo then
+            return f
+        end
+    end
+    -- older guild window (only without the Communities editor)
+    local old = _G.GuildInfoFrame
+    if not f and old and old:IsVisible() and _G.GuildInfoEditBox and _G.GuildInfoEditBox:IsVisible() then
+        return old
+    end
+    return nil
+end
+
+local function checkInfoEditor()
+    local p = ns.GuildInfo and ns.GuildInfo.Pending()
+    local f = p and infoEditor() or nil
+    if not f then
+        if currentInfoFrame then
+            currentInfoFrame = nil
+            if infoBox then
+                infoBox:Hide()
+            end
+            -- the roster update after saving ticks the preparation off (the server answers a
+            -- roster request at most every 10 seconds: ask again a bit later)
+            if C_Timer and C_Timer.After then
+                C_Timer.After(1, ns.Roster.Request)
+                C_Timer.After(12, ns.Roster.Request)
+            end
+        end
+        return
+    end
+    if f == currentInfoFrame then
+        return
+    end
+    currentInfoFrame = f
+    if not infoBox then
+        createInfoBox()
+    end
+    infoBox.text = p.text
+    infoBox:ClearAllPoints()
+    infoBox:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, 0)
+    infoBox:Show()
+    infoBox.edit:SetText(p.text)
+    infoBox.edit:SetFocus()
+    infoBox.edit:HighlightText()
+end
+
 -- Driver: polls Blizzard's frames (read only) a few times per second ----------------------------
 
 local elapsedSum = 0
@@ -443,6 +541,7 @@ local function onUpdate(_, elapsed)
         panel:Hide()
     end
     checkPopup()
+    checkInfoEditor()
 end
 
 -- Hook Blizzard's member details (called when Blizzard_Communities is loaded).
@@ -475,6 +574,7 @@ end
 -- (tests)
 Companion._findChar = findChar
 Companion._checkPopup = checkPopup
+Companion._checkInfoEditor = checkInfoEditor
 function Companion._select(guid, name)
     selected = { guid = guid, name = name }
 end

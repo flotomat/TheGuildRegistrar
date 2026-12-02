@@ -172,9 +172,45 @@ local function updateDefaults4(s)
     end
     s.defaultsRev = 4
 end
+-- 4 -> 5: abbreviations of melee / ranged DD "M" / "R" -> "mDD" / "rDD" (own values are kept)
+local function updateDefaults5(s)
+    updateDefaults4(s)
+    if (s.defaultsRev or 1) >= 5 then
+        return
+    end
+    local roles = s.abbreviations and s.abbreviations.roles
+    local new = ns.DEFAULT_SETTINGS.abbreviations.roles
+    if roles then
+        if roles.melee == "M" then
+            roles.melee = new.melee
+        end
+        if roles.ranged == "R" then
+            roles.ranged = new.ranged
+        end
+    end
+    s.defaultsRev = 5
+end
+-- 5 -> 6: back to "M" / "R" (test versions of 1.4.0 used "mDD" / "rDD"; own values are kept)
+local function updateDefaults6(s)
+    updateDefaults5(s)
+    if (s.defaultsRev or 1) >= 6 then
+        return
+    end
+    local roles = s.abbreviations and s.abbreviations.roles
+    local new = ns.DEFAULT_SETTINGS.abbreviations.roles
+    if roles then
+        if roles.melee == "mDD" then
+            roles.melee = new.melee
+        end
+        if roles.ranged == "rDD" then
+            roles.ranged = new.ranged
+        end
+    end
+    s.defaultsRev = 6
+end
 local function updateDefaults(s)
     if (s.defaultsRev or 1) >= 2 then
-        updateDefaults4(s)
+        updateDefaults6(s)
         return
     end
     local function isOld(list, v)
@@ -198,7 +234,7 @@ local function updateDefaults(s)
         roles.heal = new.abbreviations.roles.heal
     end
     s.defaultsRev = 2
-    updateDefaults4(s)
+    updateDefaults6(s)
 end
 
 local function ensureDecisions(g)

@@ -39,7 +39,7 @@ local function mainOf(row, c)
     return c
 end
 
--- Abbreviations of a list of keys ("mDD/rDD", "BB/Schmied"); empty abbreviations are left out.
+-- Abbreviations of a list of keys ("M/R", "BB/Schmied"); empty abbreviations are left out.
 local function abbreviate(keys, abbr)
     local parts = {}
     for _, k in ipairs(keys or {}) do

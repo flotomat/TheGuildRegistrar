@@ -27,6 +27,7 @@ Matching\Similarity.lua
 Matching\Search.lua
 Data\Import.lua
 Data\Share.lua
+Data\GuildSettings.lua
 Matching\Players.lua
 Matching\Matcher.lua
 Matching\Ranks.lua
@@ -42,6 +43,7 @@ Core\Protect.lua
 Data\Roster.lua
 Data\Notes.lua
 Data\PendingNotes.lua
+Data\GuildInfo.lua
 Data\OnlineConflicts.lua
 Data\RankChange.lua
 Core\Engine.lua
@@ -57,6 +59,7 @@ UI\ResultTab.lua
 UI\RanksTab.lua
 UI\DungeonRolesTab.lua
 UI\OptionsTab.lua
+UI\ShareTab.lua
 UI\GuildCompanion.lua
 UI\GuildTab.lua
 UI\SettingsPanel.lua

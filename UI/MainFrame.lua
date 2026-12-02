@@ -181,6 +181,7 @@ local function create()
         if not ns.state.results and not ns.state.running then
             ns.Engine.Refresh()
         end
+        ns.GuildInfo.CheckOnOpen()
     end)
     main:Hide()
 end

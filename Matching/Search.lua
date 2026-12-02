@@ -1,12 +1,15 @@
 -- The Guild Registrar - fuzzy full text search for the Comparison tab (pure Lua 5.1)
 --
--- A query is split into words; a row matches if EVERY word is found in one of its fields.
+-- A query is split into words; a line matches if EVERY word is found in one of its fields.
 -- A word is found
 --   1. anywhere inside a field, also in the middle of a word (umlauts, accents and apostrophes
 --      do not matter, see Text.searchForms),
 --   2. in the field without spaces ("wurstinator" finds "Wurst Inator"),
 --   3. with one typo (one letter wrong, missing, added or two letters swapped), starting at the
---      beginning of a word - words of 4 or more letters only, and only if typo tolerance is on.
+--      beginning of a word with the right first letter - words of 4 or more letters only, and only
+--      if typo tolerance is on.
+-- Time expressions ("1T", "> 1 Monat", see parseTime) are taken out of the query first; they
+-- compare the last login of a character.
 
 local _, ns = ...
 
@@ -87,25 +90,31 @@ local function nearIn(hay, needle)
     for i = 1, m do
         local ni = byte(needle, i)
         local nim1 = i > 1 and byte(needle, i - 1) or nil
-        cur[0] = i
+        -- the first letter must be right (no typo there: "tage" must not find "Magier")
+        cur[0] = BIG
         for j = 1, n do
             local hj = byte(hay, j)
-            local v = prev[j - 1] + ((ni == hj) and 0 or 1)
-            local d = prev[j] + 1
-            if d < v then
-                v = d
-            end
-            d = cur[j - 1] + 1
-            if d < v then
-                v = d
-            end
-            if prev2 and j > 1 and ni == byte(hay, j - 1) and nim1 == hj then
-                d = prev2[j - 2] + 1
+            if i == 1 then
+                cur[j] = (ni == hj) and prev[j - 1] or BIG
+            else
+                local v = prev[j - 1] + ((ni == hj) and 0 or 1)
+                local d = prev[j] + 1
                 if d < v then
                     v = d
                 end
+                d = cur[j - 1] + 1
+                if d < v then
+                    v = d
+                end
+                -- swapped letters (not the first one)
+                if i > 2 and j > 1 and ni == byte(hay, j - 1) and nim1 == hj then
+                    d = prev2[j - 2] + 1
+                    if d < v then
+                        v = d
+                    end
+                end
+                cur[j] = v
             end
-            cur[j] = v
         end
         prev2, prev, cur = prev, cur, prev2 or {}
     end
@@ -159,6 +168,126 @@ function Search.match(fields, words, typos, detail)
         end
     end
     return true, hits
+end
+
+-- Last login ------------------------------------------------------------------------------------
+-- A character's last login as the game reports it: c.online, or c.lastOnline = { y, m, d, h }.
+-- Only the largest unit is shown ("2M" for 2 months and 10 days); searches compare that shown
+-- value, so "> 1 Monat" finds "2M" but not "1M".
+
+Search.UNIT_HOURS = { h = 1, d = 24, w = 24 * 7, m = 30.44 * 24, y = 365 * 24 }
+
+-- Unit and number shown for a character: "now", "lt1h", "h", "d", "m", "y" (nil if unknown).
+function Search.lastOnlineUnit(c)
+    if not c then
+        return nil
+    end
+    if c.online then
+        return "now", 0
+    end
+    local lo = c.lastOnline
+    if not lo then
+        return nil
+    end
+    if (lo.y or 0) > 0 then
+        return "y", lo.y
+    elseif (lo.m or 0) > 0 then
+        return "m", lo.m
+    elseif (lo.d or 0) > 0 then
+        return "d", lo.d
+    elseif (lo.h or 0) > 0 then
+        return "h", lo.h
+    end
+    return "lt1h", 0
+end
+
+-- The shown value in hours (online 0, less than an hour 0.5); nil if unknown.
+function Search.shownOfflineHours(c)
+    local unit, n = Search.lastOnlineUnit(c)
+    if not unit then
+        return nil
+    elseif unit == "now" then
+        return 0
+    elseif unit == "lt1h" then
+        return 0.5
+    end
+    return n * Search.UNIT_HOURS[unit]
+end
+
+-- Unit words of both languages (lower case).
+local TIME_UNITS = {}
+for unit, words in pairs({
+    h = { "h", "std", "stunde", "stunden", "hr", "hrs", "hour", "hours" },
+    d = { "t", "tag", "tage", "tagen", "d", "day", "days" },
+    w = { "w", "wo", "woche", "wochen", "wk", "week", "weeks" },
+    m = { "m", "mo", "mon", "monat", "monate", "monaten", "month", "months" },
+    y = { "j", "jahr", "jahre", "jahren", "y", "yr", "yrs", "year", "years" },
+}) do
+    for _, w in ipairs(words) do
+        TIME_UNITS[w] = unit
+    end
+end
+
+-- Time expressions in a query ("1T", "1 Tag", "> 1 Monat", "<=3d"): returns the conditions
+-- { { op = "=" | "<" | ">" | "<=" | ">=", hours } } and the query without them.
+function Search.parseTime(query)
+    query = query or ""
+    local conds = {}
+    local out, pos = {}, 1
+    while true do
+        local s, e, op, np, num, word = query:find("([<>]?=?)%s*()(%d+)%s*(%a+)", pos)
+        if not s then
+            break
+        end
+        local unit = TIME_UNITS[word:lower()]
+        -- the expression must stand on its own: no letter or digit right before it (before the
+        -- operator, or before the number if there is none)
+        local at = (op ~= "") and s or np
+        local before = at > 1 and query:sub(at - 1, at - 1) or ""
+        if unit and not before:find("[%w]") then
+            out[#out + 1] = query:sub(pos, s - 1)
+            if op == "" then
+                op = "="
+            end
+            conds[#conds + 1] = { op = op, hours = tonumber(num) * Search.UNIT_HOURS[unit] }
+            pos = e + 1
+        else
+            out[#out + 1] = query:sub(pos, e)
+            pos = e + 1
+        end
+    end
+    out[#out + 1] = query:sub(pos)
+    return conds, table.concat(out, " ")
+end
+
+-- Does a character's shown last login meet all time conditions?
+function Search.matchTime(c, conds)
+    if not conds or #conds == 0 then
+        return true
+    end
+    local v = Search.shownOfflineHours(c)
+    if not v then
+        return false
+    end
+    for _, cond in ipairs(conds) do
+        local h, op = cond.hours, cond.op
+        local ok
+        if op == "=" then
+            ok = math.abs(v - h) < 0.01
+        elseif op == "<" then
+            ok = v < h - 0.01
+        elseif op == ">" then
+            ok = v > h + 0.01
+        elseif op == "<=" then
+            ok = v <= h + 0.01
+        else
+            ok = v >= h - 0.01
+        end
+        if not ok then
+            return false
+        end
+    end
+    return true
 end
 
 -- For tests: one text against a query.

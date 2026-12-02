@@ -10,6 +10,9 @@ Demo.GUILD_KEY = "__demo__"
 
 Demo.RANKS = { "Gildenmeister", "Offizier", "Raider", "Mitglied", "Twink", "Neuling" }
 
+-- guild info of the demo guild (with a block of guild settings, Data/GuildSettings.lua)
+Demo.GUILD_INFO = "Raid Do+So 20 Uhr, Anmeldung im Discord.\nBitte Notizen aktuell halten!\nTGR={g2;r+Zweitchar}"
+
 Demo.IMPORT = table.concat({
     "#TGR1;2026-11-24T20:00:00Z;Demo-Server",
     "@roles;Gildenleitung,Offizier,Raider,Mitglied,Austauschschüler,Gast,Tank,Heiler,DD",
@@ -65,10 +68,24 @@ Demo.SETTINGS = {
 }
 
 -- Build roster entries in the same shape as Data/Roster.lua produces.
+-- time since the last login of the offline demo characters (cycled; hours to years)
+local DEMO_OFFLINE = {
+    { h = 3 }, { d = 2 }, { d = 12, h = 5 }, { m = 2, d = 3 }, { y = 1, m = 4 }, { h = 0 }, { d = 27 },
+    { m = 7, d = 10 }, { d = 1, h = 6 }, { y = 2 },
+}
+
 function Demo.buildRoster()
     local list = {}
+    local nOffline = 0
     for i, c in ipairs(Demo.ROSTER) do
+        local lastOnline
+        if not c.online then
+            nOffline = nOffline + 1
+            lastOnline = DEMO_OFFLINE[(nOffline - 1) % #DEMO_OFFLINE + 1]
+        end
         list[#list + 1] = {
+            lastOnline = lastOnline,
+            offlineHours = c.online and 0 or ns.Roster.OfflineHours(lastOnline),
             index = i,
             name = c.name,
             fullName = c.name .. "-Demo",

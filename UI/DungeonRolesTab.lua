@@ -194,4 +194,4 @@ local function refresh(f)
     f.Load()
 end
 
-ns.UI.RegisterSettingsPage({ key = "dungeonRoles", order = 3, title = L.SETTINGS_PAGE_DUNGEON_ROLES, create = create, refresh = refresh })
+ns.UI.RegisterSettingsPage({ key = "dungeonRoles", order = 3, both = true, title = L.SETTINGS_PAGE_DUNGEON_ROLES, create = create, refresh = refresh })

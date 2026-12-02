@@ -322,23 +322,30 @@ function Engine.Import(text)
     return parsed
 end
 
--- Code with the manual decisions of the current guild for other officers. Returns text, count.
+-- Code with the matching work of the current guild for other officers (manual decisions, dungeon
+-- roles, professions and prepared notes). Returns text, count.
 function Engine.ExportDecisions()
     local g = ns.DB.Guild()
     if not g then
         return nil, 0
     end
     return ns.Share.Export(g.decisions, ns.DB.GuildName() or "", date("!%Y-%m-%dT%H:%M:%SZ"), g.dungeonRoles.manual,
-        g.professions.manual)
+        g.professions.manual, g.pendingNotes)
 end
 
--- Merge a parsed decisions code (ns.Share.Parse) into the current guild. Returns the number of changes.
+-- Merge a parsed matching code (ns.Share.Parse) into the current guild. Returns the number of changes.
 function Engine.ImportDecisions(parsed)
     local g = ns.DB.Guild()
     if not g or not parsed or not parsed.ok then
         return 0
     end
-    local n = ns.Share.Merge(g.decisions, parsed, g.dungeonRoles.manual, g.professions.manual)
+    g.pendingNotes = g.pendingNotes or {}
+    local n = ns.Share.Merge(g.decisions, parsed, g.dungeonRoles.manual, g.professions.manual, g.pendingNotes)
+    -- prepared notes the roster already shows are done
+    ns.PendingNotes.CheckRoster(ns.Roster.Read())
+    if ns.Companion and ns.Companion.Update then
+        ns.Companion.Update()
+    end
     Engine.Run()
     return n
 end

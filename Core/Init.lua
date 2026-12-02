@@ -20,8 +20,11 @@ events:SetScript("OnEvent", function(_, event, arg1)
         -- keep login light: only the companion of the guild window (it polls a few times per second)
         ns.Companion.Init()
         ns.GuildTab.Hook()
+        -- guild settings in the guild info: compared once per session, when the addon is first
+        -- opened (UI/GuildTab.lua, UI/MainFrame.lua)
     elseif event == "GUILD_ROSTER_UPDATE" then
         ns.PendingNotes.OnRosterUpdate()
+        ns.GuildInfo.OnRosterUpdate()
         ns.Engine.OnRosterUpdate()
     elseif event == "PLAYER_GUILD_UPDATE" then
         ns.state.results = nil

@@ -1,8 +1,9 @@
--- The Guild Registrar - share manual decisions between officers (pure Lua 5.1)
+-- The Guild Registrar - share the matching work between officers (pure Lua 5.1)
 --
--- Every officer keeps their own decisions in their saved variables. To share them, the Comparison
--- tab creates a text code that another officer pastes into the Import tab; the decisions are then
--- merged into theirs (shared entries win). Nothing is sent by the addon itself.
+-- Every officer keeps their own decisions and prepared notes in their saved variables. To share
+-- them, the "Matching data" tab (or the member list) creates a text code that another officer pastes
+-- into their "Matching data" tab; the entries are then merged into theirs (shared entries win).
+-- Nothing is sent by the addon itself. Settings are shared with another code (Data/GuildSettings.lua).
 --
 -- Format (one entry per line, backslash escapes \ ; and , like the Discord export):
 --   #TGRD1;<created>;<guild>
@@ -14,6 +15,8 @@
 --   IC;<character>                   character ignored
 --   DR;<character>[;<role>[;<role>]]  manual dungeon roles (tank, heal, melee, ranged; none = no role)
 --   PR;<character>[;<profession>...]  manual professions (alchemy, mining, ...; none = no profession)
+--   NP;<character>;<text>            prepared public note
+--   NO;<character>;<text>            prepared officer note
 -- Characters are full names ("Name-Realm"), Discord names the display names of the import.
 
 local _, ns = ...
@@ -22,7 +25,8 @@ local Share = {}
 ns.Share = Share
 
 Share.VERSION = "TGRD1"
-Share.KINDS = { L = 2, R = 2, T = 2, M = 1, ID = 1, IC = 1, DR = 1, PR = 1 }
+Share.KINDS = { L = 2, R = 2, T = 2, M = 1, ID = 1, IC = 1, DR = 1, PR = 1, NP = 2, NO = 2 }
+local NOTE_KINDS = { NP = "public", NO = "officer" }
 
 local SEP = "\001" -- separator of Matcher.pairKey
 
@@ -44,9 +48,13 @@ function Share.IsCode(text)
     return (text or ""):match("^%s*#%s*TGRD") ~= nil
 end
 
--- Number of decisions in a decisions table (plus manual dungeon roles, if given).
-function Share.Count(d, roles, profs)
+-- Number of decisions in a decisions table (plus manual dungeon roles, professions and prepared
+-- notes, if given).
+function Share.Count(d, roles, profs, pending)
     local n = 0
+    for _, e in pairs(pending or {}) do
+        n = n + (e.public and 1 or 0) + (e.officer and 1 or 0)
+    end
     for _ in pairs(roles or {}) do
         n = n + 1
     end
@@ -62,7 +70,7 @@ function Share.Count(d, roles, profs)
 end
 
 -- Create the code. Returns text, number of entries.
-function Share.Export(d, guildName, created, roles, profs)
+function Share.Export(d, guildName, created, roles, profs, pending)
     local lines = { "#" .. Share.VERSION .. ";" .. esc(created) .. ";" .. esc(guildName) }
     for _, c in ipairs(sortedKeys(d.links)) do
         lines[#lines + 1] = "L;" .. esc(c) .. ";" .. esc(d.links[c])
@@ -98,6 +106,15 @@ function Share.Export(d, guildName, created, roles, profs)
             line = line .. ";" .. p
         end
         lines[#lines + 1] = line
+    end
+    for _, c in ipairs(sortedKeys(pending)) do
+        local e = pending[c]
+        if e.public then
+            lines[#lines + 1] = "NP;" .. esc(c) .. ";" .. esc(e.public)
+        end
+        if e.officer then
+            lines[#lines + 1] = "NO;" .. esc(c) .. ";" .. esc(e.officer)
+        end
     end
     return table.concat(lines, "\n"), #lines - 1
 end
@@ -182,9 +199,9 @@ function Share.Parse(text)
     return r
 end
 
--- Merge parsed entries into a decisions table; shared entries win over own ones.
--- Returns the number of entries that changed something.
-function Share.Merge(d, parsed, roles, profs)
+-- Merge parsed entries into a decisions table (and the manual roles, professions and prepared notes,
+-- if given); shared entries win over own ones. Returns the number of entries that changed something.
+function Share.Merge(d, parsed, roles, profs, pending)
     local changed = 0
     local function set(list, key, value)
         if list[key] ~= value then
@@ -221,6 +238,14 @@ function Share.Merge(d, parsed, roles, profs)
             local own = profs[e.a]
             if not own or not ns.Professions.Equal(own, e.profs) then
                 profs[e.a] = ns.Professions.Sort(e.profs)
+                changed = changed + 1
+            end
+        elseif NOTE_KINDS[e.kind] and pending then
+            local kind = NOTE_KINDS[e.kind]
+            local entry = pending[e.a] or {}
+            if entry[kind] ~= e.b then
+                entry[kind] = e.b
+                pending[e.a] = entry
                 changed = changed + 1
             end
         end

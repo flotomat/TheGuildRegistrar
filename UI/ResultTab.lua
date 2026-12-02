@@ -11,7 +11,9 @@ local Matcher = ns.Matcher
 
 -- `member`: width in member mode (0 = column hidden). In the guild window tab (`compact`) the widths
 -- are computed from the available width (computeLayout), so that a row always fits in one line.
--- `short`: column title where the column is narrow (guild window tab).
+-- `short`: column title where the column is narrow (guild window tab); `icon`: the title is this
+-- icon in the guild window tab (with the full title in the header tooltip).
+local LASTON_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_01"
 local COLUMNS = {
     { key = "expand", title = "", width = 22, member = 22 },
     { key = "status", title = "COL_STATUS", width = 100, member = 0 },
@@ -22,6 +24,9 @@ local COLUMNS = {
     { key = "notes", title = "COL_NOTES", width = 162, member = 400 },
     { key = "rank", title = "COL_RANK", width = 124, member = 170 },
     { key = "hints", title = "COL_HINTS", width = 140, member = 0 },
+    -- last login: only in the guild window tab, at the very end, as narrow as "11M" / "jetzt"
+    { key = "lastOnline", title = "COL_LASTON", icon = LASTON_ICON, tooltip = "LASTON_HEADER_TOOLTIP", width = 0,
+        member = 0 },
 }
 
 local ROW_HEIGHT = 20
@@ -68,8 +73,12 @@ end
 local layout = { x = {}, w = {} }
 local SCROLLBAR = 22 -- room for the list's scroll bar
 
--- Guild window tab: fixed columns for the [+], role and profession icons; character, notes and rank
--- share the rest. Narrow frames drop the notes column (they stay in the tooltip).
+-- Width of the last-login column: room for "11M", "<1h" or "jetzt" in the font of the guild window tab.
+local LASTON_WIDTH = 46
+
+-- Guild window tab: fixed columns for the [+], role and profession icons and the last login;
+-- character, notes and rank share the rest. Narrow frames drop the notes column (they stay in the
+-- tooltip).
 local function compactWidths(width)
     local w = {}
     for _, col in ipairs(COLUMNS) do
@@ -78,7 +87,9 @@ local function compactWidths(width)
     w.expand = 20
     w.roles = iconSize * 3 + 12
     w.profs = iconSize * 5 + 8 -- two professions and up to three secondary skills
-    local rest = math.max(0, math.floor((width or 600) - 4 - SCROLLBAR - w.expand - w.roles - w.profs))
+    w.lastOnline = LASTON_WIDTH
+    local rest = math.max(0, math.floor((width or 600) - 4 - SCROLLBAR - w.expand - w.roles - w.profs
+        - w.lastOnline))
     local function clamp(v, lo, hi)
         return math.max(lo, math.min(hi, math.floor(v)))
     end
@@ -150,15 +161,17 @@ local function onlineFilter()
     return filters().onlineOnly == true
 end
 
--- Online filter with "all characters": the offline characters of online players are listed, too.
-local function onlineAll()
-    return onlineFilter() and filters().onlineAllChars == true
+-- Which lines are listed: "all" characters, only "twinks" (with their main as a greyed heading)
+-- or only "mains".
+local function charType()
+    local v = filters().charType
+    return (v == "twinks" or v == "mains") and v or "all"
 end
 
 -- Alts shown as child rows: with the online filter only the online ones (they are always unfolded).
 local function shownAlts(row)
     local list = altChars(row)
-    if not onlineFilter() or onlineAll() then
+    if not onlineFilter() then
         return list
     end
     local out = {}
@@ -170,15 +183,14 @@ local function shownAlts(row)
     return out
 end
 
--- How a character is shown with the online filter: nil (normal), "grey" (an offline main that is
--- only listed because one of its alts is online; full information, no colours) or "soft" (with
--- "all characters": an offline character in colour, but faded, so the played one stands out).
+-- How a character is shown with the online filter: nil (normal) or "grey" (an offline main that is
+-- only listed because one of its alts is online; full information, no colours).
 local SOFT_ALPHA = 0.6
 local function dimOf(c)
     if not c or c.online or not onlineFilter() then
         return nil
     end
-    return onlineAll() and "soft" or "grey"
+    return "grey"
 end
 
 -- Strips the colour codes of a text and shows it in grey (textures stay).
@@ -432,8 +444,9 @@ end
 -- Searchable fields per row, built on first use. Rows are new tables after every comparison
 -- run, so the cache never holds outdated texts.
 local searchIndex = setmetatable({}, { __mode = "k" })
--- current query: words, typo tolerance and a generation counter for the per-row result cache
-local search = { query = nil, words = {}, typos = true, gen = 0 }
+-- current query: words, time conditions on the last login ("1T", "> 1 Monat"), typo tolerance and a
+-- generation counter for the per-row result cache
+local search = { query = nil, words = {}, conds = {}, typos = true, gen = 0 }
 -- show search hits even if other filters hide them (switched by the hint next to the notes row)
 local showAllHits = false
 
@@ -497,27 +510,63 @@ local function setQuery(text)
     local typos = settings().searchTypos ~= false
     if q ~= search.query or typos ~= search.typos then
         search.query, search.typos = q, typos
-        search.words = (q ~= "") and ns.Search.parse(q) or {}
+        local conds, rest = ns.Search.parseTime(q)
+        search.conds = conds
+        rest = ns.Util.trim(rest)
+        search.words = (rest ~= "") and ns.Search.parse(rest) or {}
         search.gen = search.gen + 1
     end
-    return #search.words > 0
+    return #search.words > 0 or #search.conds > 0
 end
 
 local function isSearching()
-    return #search.words > 0
+    return #search.words > 0 or #search.conds > 0
+end
+
+-- Search hits per line: a line (the main with the fields of the whole row, or one alt with its own
+-- fields) is a hit if it contains every word and its last login meets the time conditions.
+-- Returns { main = bool, alts = { [char] = true }, any = bool } (cached per query).
+local function lineHits(row)
+    local idx = rowFields(row)
+    if idx.gen == search.gen and idx.lines then
+        return idx.lines
+    end
+    local main = row.player and row.player.main
+    local byOwner = { [false] = {} }
+    for _, fld in ipairs(idx.fields) do
+        local k = fld.owner or false
+        byOwner[k] = byOwner[k] or {}
+        table.insert(byOwner[k], fld)
+    end
+    local function hit(owner, c)
+        if #search.words > 0 and not ns.Search.match(byOwner[owner] or {}, search.words, search.typos) then
+            return false
+        end
+        if #search.conds > 0 and not ns.Search.matchTime(c, search.conds) then
+            return false
+        end
+        return true
+    end
+    local lines = { alts = {} }
+    lines.main = hit(false, main)
+    lines.any = lines.main
+    for _, c in ipairs(ns.Advice.rowChars(row)) do
+        if c ~= main and hit(c, c) then
+            lines.alts[c] = true
+            lines.any = true
+        end
+    end
+    idx.gen, idx.lines = search.gen, lines
+    return lines
 end
 
 local function matchesSearch(row)
     if not isSearching() then
         return true
     end
-    local idx = rowFields(row)
-    if idx.gen ~= search.gen then
-        idx.gen = search.gen
-        idx.ok = ns.Search.match(idx.fields, search.words, search.typos) and true or false
-    end
-    return idx.ok
+    return lineHits(row).any
 end
+
 
 -- Fields of a row that contain one of the search words.
 local function searchHits(row)
@@ -531,6 +580,10 @@ end
 -- "Found in" text for the tooltip; `char` limits it to the fields of one alt.
 local function foundInText(row, char)
     local seen, parts = {}, {}
+    if #search.conds > 0 then
+        seen[L.COL_LASTON] = true
+        parts[#parts + 1] = L.COL_LASTON
+    end
     for _, fld in ipairs(searchHits(row)) do
         if char == nil or fld.owner == char then
             local label = L[FIELD_LABELS[fld.key] or "COL_STATUS"]
@@ -546,16 +599,19 @@ local function foundInText(row, char)
     return table.concat(parts, ", ")
 end
 
-local function isOnline(row)
+local ROLE_ORDER = { tank = 1, heal = 2, melee = 3, ranged = 4 }
+
+-- The character of a row that was online last (online: 0 hours); nil if the game told nothing.
+-- A player is as "long gone" as their most recently played character.
+local function lastOnlineChar(row)
+    local best
     for _, c in ipairs(ns.Advice.rowChars(row)) do
-        if c.online then
-            return true
+        if c.offlineHours and (not best or c.offlineHours < best.offlineHours) then
+            best = c
         end
     end
-    return false
+    return best
 end
-
-local ROLE_ORDER = { tank = 1, heal = 2, melee = 3, ranged = 4 }
 
 local function sortValue(row, key)
     if key == "status" then
@@ -578,6 +634,10 @@ local function sortValue(row, key)
     elseif key == "roles" then
         local r = row.player and row.player.main.dungeonRoles
         return (r and r[1]) and (ROLE_ORDER[r[1]] * 10 + (r[2] and ROLE_ORDER[r[2]] or 0)) or 99
+    elseif key == "lastOnline" then
+        -- ascending: online first, then the most recent logins; unknown at the end
+        local c = lastOnlineChar(row)
+        return c and c.offlineHours or 1e9
     end
     return 0
 end
@@ -650,6 +710,52 @@ local function sortRows(out, member)
     end)
 end
 
+-- Line filters: the search, the online filter and the character type decide line by line (main or
+-- alt) what is listed. A row is listed if one of its lines passes; its main line then heads the
+-- passing alts and is greyed out if it does not pass itself ("context").
+local function lineFilterActive()
+    return isSearching() or onlineFilter() or charType() ~= "all"
+end
+
+-- Lines of a row that pass the line filters: mainPass, list of passing alts. `searchOnly`: only the
+-- search counts (search hits hidden by other filters, shown on request).
+local function passingLines(row, searchOnly)
+    local searching = isSearching()
+    local hits = searching and lineHits(row) or nil
+    if not row.player then
+        -- Discord member without a character (officer view): only the search applies
+        local ok = (searchOnly or (charType() == "all" and not onlineFilter())) and (not hits or hits.main)
+        return ok, {}
+    end
+    local ct = (not searchOnly) and charType() or "all"
+    local online = (not searchOnly) and onlineFilter()
+    local function pass(c, isMainLine, isHit)
+        if ct == "mains" and not isMainLine then
+            return false
+        elseif ct == "twinks" and isMainLine then
+            return false
+        elseif online and not c.online then
+            return false
+        elseif hits and not isHit then
+            return false
+        end
+        return true
+    end
+    local main = row.player.main
+    -- a twink whose main is not known heads its own row, but it is a twink
+    local mainPass = pass(main, not row.player.orphan, hits and hits.main)
+    local alts = {}
+    for _, c in ipairs(altChars(row)) do
+        if pass(c, false, hits and hits.alts[c]) then
+            alts[#alts + 1] = c
+        end
+    end
+    return mainPass, alts
+end
+
+-- How each listed row is shown: { context = main line greyed, expanded = alts listed below }.
+local lineState = setmetatable({}, { __mode = "k" })
+
 local function filteredRows()
     local res = results()
     if not res then
@@ -660,14 +766,19 @@ local function filteredRows()
     if not searching then
         showAllHits = false
     end
-    local out = {}
+    local lineFilter = lineFilterActive()
+    local out, lines = {}, {}
     local hidden = 0 -- search hits hidden by the other filters
     local member = memberMode()
     for _, row in ipairs(res.rows) do
         local hit = matchesSearch(row)
+        local mainPass, alts = true, nil
+        if lineFilter then
+            mainPass, alts = passingLines(row)
+        end
         -- member mode: no status, side, rank or hint filters (their controls are hidden), and no
         -- Discord members without a character
-        local ok = hit and (member or f.status[row.status])
+        local ok = (member or f.status[row.status]) and (not lineFilter or mainPass or #alts > 0)
         if member and not row.player then
             ok, hit = false, false
         end
@@ -684,9 +795,6 @@ local function filteredRows()
         if ok and not member and f.ruleIssues and not row.hasAdvice then
             ok = false
         end
-        if ok and f.onlineOnly and not isOnline(row) then
-            ok = false
-        end
         if ok and not matchesRole(row, f.dungeonRole) then
             ok = false
         end
@@ -696,37 +804,39 @@ local function filteredRows()
         if searching and hit and not ok then
             if showAllHits then
                 ok = true
+                mainPass, alts = passingLines(row, true)
             else
                 hidden = hidden + 1
             end
         end
         if ok then
             out[#out + 1] = row
+            lines[row] = { mainPass = mainPass, alts = alts }
         end
     end
     sortRows(out, member)
 
-    -- insert unfolded alts below their main (a search that hits an alt unfolds it, too)
+    -- alts below their main: with a line filter the passing alts (the main heads them, greyed out
+    -- unless it passes itself), otherwise all alts of unfolded players
     local items = {}
+    lineState = setmetatable({}, { __mode = "k" })
     for _, row in ipairs(out) do
         items[#items + 1] = row
-        local alts = shownAlts(row)
-        if #alts > 0 then
-            local open = isOpen(row) or onlineFilter()
-            if not open and searching then
-                for _, fld in ipairs(searchHits(row)) do
-                    if fld.owner then
-                        open = true
-                        break
-                    end
-                end
-            end
-            if open then
-                for _, c in ipairs(alts) do
-                    items[#items + 1] = { kind = "child", row = row, char = c }
-                end
+        local l = lines[row]
+        local list = {}
+        if l.alts then
+            list = l.alts
+        else
+            local alts = shownAlts(row)
+            if #alts > 0 and isOpen(row) then
+                list = alts
             end
         end
+        for _, c in ipairs(list) do
+            items[#items + 1] = { kind = "child", row = row, char = c }
+        end
+        lineState[row] = { context = l.alts ~= nil and not l.mainPass, expanded = #list > 0,
+            filtered = l.alts ~= nil }
     end
     return items, out, hidden
 end
@@ -790,6 +900,12 @@ local function addCharLines(c, label)
         local names = #(c.dungeonRoles or {}) > 0 and W.RoleNames(c.dungeonRoles, true) or L.DROLE_NONE
         GameTooltip:AddLine(string.format("   %s: %s%s", L.COL_DUNGEON_ROLES_LONG, names,
             source("DROLE_SOURCE_", c.dungeonRoleSource)), 0.9, 0.9, 0.9, true)
+    end
+    -- how long ago the character was online
+    if c.online then
+        GameTooltip:AddLine("   " .. L.LASTON_TOOLTIP_ONLINE, 0.3, 1, 0.3)
+    elseif W.LastOnlineUnit(c) then
+        GameTooltip:AddLine(string.format("   %s: %s", L.COL_LASTON, W.LastOnlineLong(c)), 0.9, 0.9, 0.9)
     end
 end
 
@@ -1868,6 +1984,7 @@ local function updateRow(row, data)
         row.cols[7]:SetText(notesText(c))
         row.cols[8]:SetText(charRankText(parent, c))
         row.cols[9]:SetText(#(c.advice or {}) > 0 and ("|cffffaa44" .. shortList(c.advice) .. "|r") or "")
+        row.cols[COL_INDEX.lastOnline]:SetText(W.LastOnlineShort(c))
         updateNoteButtons(row, parent, c)
         local alpha = dimOf(c) and SOFT_ALPHA or 1
         for _, fs in ipairs(row.cols) do
@@ -1876,8 +1993,8 @@ local function updateRow(row, data)
         return
     end
     setIndent(row, 0)
-    -- the online filter always unfolds the online alts: no [+] / [-]
-    if #shownAlts(data) > 0 and not onlineFilter() then
+    -- line filters (search, online, character type) list their lines themselves: no [+] / [-]
+    if #shownAlts(data) > 0 and not lineFilterActive() then
         row.toggle.text:SetText(isOpen(data) and "-" or "+")
         row.toggle:Show()
     else
@@ -1895,8 +2012,14 @@ local function updateRow(row, data)
     updateNoteButtons(row, data, data.player and data.player.main)
     local adv = memberMode() and {} or rowAdvice(data)
     row.cols[9]:SetText(#adv > 0 and ("|cffffaa44" .. shortList(adv) .. "|r") or "")
-    -- offline main of an online alt (online filter): grey text and faded icons, or faded colours
-    local dim = dimOf(data.player and data.player.main)
+    -- last login: the player's (the character played most recently) on a folded row without line
+    -- filter, otherwise the main's own value - the line stands for the main character
+    local main = data.player and data.player.main
+    local st = lineState[data] or {}
+    local own = st.expanded or st.filtered
+    row.cols[COL_INDEX.lastOnline]:SetText(W.LastOnlineShort(own and main or lastOnlineChar(data)))
+    -- main line that only heads its alts (search, online filter, twinks only): grey text and faded icons
+    local dim = st.context and "grey" or nil
     for i, fs in ipairs(row.cols) do
         if dim == "grey" then
             fs:SetText(greyText(fs:GetText()))
@@ -1949,6 +2072,7 @@ local function create(parent)
             parts[#parts + 1] = W.ProfIcon(prof, 14) .. " "
                 .. ((role ~= "all") and L["ABBR_PROF_" .. prof:upper()] or L["PROF_" .. prof:upper()])
         end
+
         return #parts > 0 and table.concat(parts, ", ") or L.FILTER_ROLEPROF_ALL
     end
     function roleCycle.Refresh()
@@ -2024,24 +2148,22 @@ local function create(parent)
     onlineCb:SetPoint("LEFT", hintCb.label, "RIGHT", 16, 0)
     onlineCb:SetChecked(fl.onlineOnly)
 
-    -- addition to the online filter: all characters of the online players
-    local onlineAllCb = W.Check(f, L.FILTER_ONLINE_ALL, function(_, checked)
-        fl.onlineAllChars = checked
+    -- which characters are listed: all, only twinks (main greyed above), only mains (click switches)
+    local charCycle = W.Cycle(f, 120, {
+        { value = "all", text = L.FILTER_CHARS_ALL },
+        { value = "twinks", text = L.FILTER_CHARS_TWINKS },
+        { value = "mains", text = L.FILTER_CHARS_MAINS },
+    }, function()
+        return charType()
+    end, function(v)
+        fl.charType = v
         f.Update()
-    end, W.LocText("FILTER_ONLINE_ALL_TOOLTIP"))
-    onlineAllCb:SetPoint("LEFT", onlineCb.label, "RIGHT", 6, 0)
-    onlineAllCb:SetChecked(fl.onlineAllChars)
-    local function refreshOnlineAll()
-        onlineAllCb:SetEnabled(fl.onlineOnly == true)
-        if fl.onlineOnly then
-            onlineAllCb.label:SetTextColor(1, 1, 1)
-        else
-            onlineAllCb.label:SetTextColor(0.5, 0.5, 0.5)
-        end
-    end
+    end)
+    charCycle:SetPoint("LEFT", onlineCb.label, "RIGHT", 10, 0)
+    W.Tooltip(charCycle, L.FILTER_CHARS_TITLE, W.LocText("FILTER_CHARS_TOOLTIP"))
 
     local searchLabel = W.Label(f, L.FILTER_SEARCH, "GameFontNormal")
-    searchLabel:SetPoint("LEFT", onlineAllCb.label, "RIGHT", 24, 0)
+    searchLabel:SetPoint("LEFT", charCycle, "RIGHT", 16, 0)
     local searchBox = W.SearchBox(f, 200, 20, L.SEARCH_PLACEHOLDER)
     searchBox:SetPoint("LEFT", searchLabel, "RIGHT", 10, 0)
     searchBox:SetText(fl.search or "")
@@ -2157,6 +2279,9 @@ local function create(parent)
                 end
                 f.Update()
             end)
+            if col.tooltip then
+                W.Tooltip(b, L[col.title], W.LocText(col.tooltip))
+            end
         end
         f.headerButtons[#f.headerButtons + 1] = b
     end
@@ -2192,14 +2317,9 @@ local function create(parent)
     end)
     exportNames:SetPoint("LEFT", export, "RIGHT", 8, 0)
 
-    -- manual decisions as a code for other officers (pasted in their Import tab)
+    -- matching work as a code for other officers (pasted in their "Matching data" tab)
     local share = W.Button(f, L.BTN_SHARE, 160, 24, function()
-        local text, n = ns.Engine.ExportDecisions()
-        if not text or n == 0 then
-            ns.Engine.Print(L.SHARE_EMPTY)
-            return
-        end
-        ns.Dialogs.ShowCopy(L.SHARE_TITLE, text, L.SHARE_HINT)
+        ns.UI.ShowMatchingCode()
     end)
     share:SetPoint("LEFT", exportNames, "RIGHT", 8, 0)
     W.Tooltip(share, L.BTN_SHARE, L.SHARE_HINT)
@@ -2230,7 +2350,7 @@ local function create(parent)
         rankCb:SetChecked(false)
         hintCb:SetChecked(false)
         onlineCb:SetChecked(false)
-        onlineAllCb:SetChecked(false)
+        charCycle.Refresh()
         showAllHits = false
         searchBox:SetText("")
         searchBox:ClearFocus()
@@ -2263,7 +2383,7 @@ local function create(parent)
         rankCb:SetChecked(fl.rankMismatch)
         hintCb:SetChecked(fl.ruleIssues)
         onlineCb:SetChecked(fl.onlineOnly)
-        onlineAllCb:SetChecked(fl.onlineAllChars)
+        charCycle.Refresh()
         if (searchBox:GetText() or "") ~= (fl.search or "") then
             searchBox:SetText(fl.search or "")
         end
@@ -2340,7 +2460,6 @@ local function create(parent)
     function f.Update()
         local state = ns.state
         applyMode()
-        refreshOnlineAll()
         for _, b in ipairs(f.headerButtons) do
             if b.col.key == "expand" then
                 b.text:SetText("+")
@@ -2350,6 +2469,10 @@ local function create(parent)
                     arrow = fl.sortAsc and " (+)" or " (-)"
                 end
                 local title = (f.compact and b.col.short) and L[b.col.short] or L[b.col.title]
+                if f.compact and b.col.icon then
+                    title = string.format("|T%s:16:16|t", b.col.icon)
+                    arrow = (fl.sortKey == b.col.key) and (fl.sortAsc and "+" or "-") or ""
+                end
                 b.text:SetText(title .. arrow)
             end
         end

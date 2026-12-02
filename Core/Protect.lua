@@ -158,7 +158,7 @@ function Protect.AltDecision(d, charFullName)
 end
 
 -- Own decisions that a shared code (Share.Parse result) would overwrite or remove (see Share.Merge).
-function Protect.Share(d, parsed, roles, profs)
+function Protect.Share(d, parsed, roles, profs, pending)
     local counts = {}
     if not d or not parsed then
         return counts
@@ -178,6 +178,9 @@ function Protect.Share(d, parsed, roles, profs)
             add(counts, "dungeonRoles", ns.DungeonRoles.Equal(roles[e.a], e.roles) and 0 or 1)
         elseif e.kind == "PR" and profs and profs[e.a] then
             add(counts, "professions", ns.Professions.Equal(profs[e.a], e.profs) and 0 or 1)
+        elseif (e.kind == "NP" or e.kind == "NO") and pending and pending[e.a] then
+            local own = pending[e.a][(e.kind == "NP") and "public" or "officer"]
+            add(counts, "pendingNotes", (own and own ~= e.b) and 1 or 0)
         end
     end
     return counts

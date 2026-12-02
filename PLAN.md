@@ -1,6 +1,6 @@
 # Plan & Stand: „The Guild Registrar“
 
-Stand: 2026-11-29 · Status: **v1.1.0 veröffentlicht** (1.0.0: Suche, Löschschutz, Dungeonrollen, Berufe, Notizen vorbereiten; 1.1.0: Mitgliederansicht, Begleitfenster mit Aufklappen)
+Stand: 2026-12-01 · Status: **v1.3.0 veröffentlicht** (1.0.0: Suche, Löschschutz, Dungeonrollen, Berufe, Notizen vorbereiten; 1.1.0: Mitgliederansicht, Begleitfenster; 1.2.0: Online-Filter; 1.3.0: Mitgliederansicht im Gildenfenster, Gruppierung aus der öffentlichen Notiz) · in Arbeit: Einstellungen in der Gilde teilen (siehe unten)
 
 ## Ziel
 
@@ -94,6 +94,44 @@ Erkenntnisse aus Tests im Spiel (2026-11-28):
 - **Reiter über Blizzards Mitgliederliste (nach Test 13):** Bei offener Blizzard-Mitgliederliste blieb das Panel verdeckt (Klick schaltete scheinbar nur das Begleitfenster). Das Panel prüft beim Öffnen und alle 5 s auch Frames außerhalb der Fenster-Kinder, die im Gildenfenster liegen, und stellt sich darüber; die leichten Prüfungen dazwischen heben nur an. Begleitfenster: Schließen gilt nur, bis Blizzards Mitgliederliste das nächste Mal erscheint.
 - **Überlagerung im Gildenfenster (Test 9):** Blizzards Chat-Scrollbalken und Eingabefeld lagen über dem Panel. Das Panel stellt sich jetzt über den höchsten sichtbaren Frame des Fensters, der es überlappt (Strata und Ebene, nur gelesen); `/tgr debug` zeigt `top=` und `panel=`.
 - **Fehler behoben:** Twink-Muster mit `{main}` haben den Namen nie erfasst (`%` im gsub-Ersatz) – gruppiert wurde bisher nur über den Wort-Fallback.
+
+## Einstellungen in der Gilde teilen (umgesetzt 2026-12-01, Test im Spiel offen)
+
+Entscheidungen (Nutzer, 2026-12-01): Kriterium Nr. 1 ist kein Aufwand für normale Mitglieder; Offiziere dürfen etwas Aufwand haben. Zentral entscheidet, was in der **Gildeninformation** steht (wer sie ändern darf, legen die Gildenränge fest) - keine Addon-Nachrichten, nichts wird gesendet. Abgleich nur einmal pro Sitzung (beim ersten Öffnen des Addons, siehe Test 2) oder per Knopf; vor dem Übernehmen zeigt das Addon die Änderungen, das Mitglied nimmt an oder lehnt ab.
+
+- **Nur das Nötige für Mitglieder:** Die Mitgliederansicht braucht keine Notizvorlagen (die dienen nur dem Schreiben/Prüfen von Notizen). Gelesen werden Twink-Ränge, Twink-Muster, Stoppwörter, Rollenwörter, Abkürzungen, *Gruppieren ab* und die zwei Erkennungsschalter - nur Abweichungen vom Standard kommen in die Zeile. Berufe/Rollen beider Sprachen erkennt das Addon ohnehin.
+- **Eintrag in der Gildeninformation** (`Data/GuildSettings.lua`, Format in `docs/import-format.md`): `TGR={g2;r+Zweitchar;aTA=Schnei}` (seit Test 2, vorher Zeilenform `TGR1 ...`). Listen nur ergänzen/entfernen, `*` = `{main}`. Realistisch 0-80 Zeichen, Extremfall ~230 (Grenze 497, gemessen).
+- **Offiziere** (`Data/GuildInfo.lua`, Seite *Einstellungen teilen*): *Vormerkung erstellen* = aktuelle Gildeninformation ohne alte TGR-Zeilen + eigene Zeile hinten. Kopierfeld neben Blizzards Editor (`CommunitiesGuildTextEditFrame`, MOTD wird über die Zeichengrenze <= 255 ausgeschlossen; Fallback `GuildInfoFrame`), Abhaken bei `GUILD_ROSTER_UPDATE`, sobald die Gildeninformation die Zeile enthält.
+- **Alle:** Fenster mit Änderungsliste, *Übernehmen* setzt die Lese-Einstellungen auf Standard + Zeile, *Ablehnen* merkt sich die Zeile (`g.guildInfoSync`). *Jetzt prüfen* bietet auch Abgelehntes erneut an.
+- **Einstellungs-Code `#TGRS1`** als Alternative: alle gemeinsamen Einstellungen, ohne persönliche Einstellungen, Rangzuordnung (Discord-Rollen) und Offiziersnotiz-Einstellungen. Export für Offiziere, Import für alle, mit Löschschutz-Warnung.
+- **Abgleich teilen** (`#TGRD1`, erweitert): zusätzlich vorbereitete öffentliche Notizen und Offiziersnotizen (`NP`/`NO`). Der Reiter *Import* heißt jetzt **Abgleichsdaten** (Discord-Import + Abgleichs-Code, Knopf *Abgleich teilen*); Einstellungs- und Abgleichs-Code werden an der jeweils falschen Stelle mit Hinweis abgewiesen.
+
+Nach Test 1 (2026-12-01):
+- **Standardkürzel** für Nah-/Fernkampf kurzzeitig `mDD`/`rDD` (`defaultsRev` 5) - nach Test 2 wieder `M`/`R` (`defaultsRev` 6 setzt nicht geänderte `mDD`/`rDD` zurück).
+- **Fehler behoben:** Nach einer Vormerkung ließ sich der Reiter im Gildenfenster nicht öffnen, bis die Vormerkung abgehakt war. Ursache: Das Kopierfeld prüfte Blizzards altes `GuildInfoFrame` mit `IsShown` (auch bei unsichtbarem Elternfenster wahr) und lag über dem Gildenfenster. Jetzt `IsVisible`, alter Rahmen nur ohne Communities-Editor; zweite Gildenlisten-Anfrage nach 12 s zum schnelleren Abhaken.
+- **Mitglieder** können jetzt alle Einstellungen der Gruppierung selbst setzen: Mitgliederseite mit Twink-Erkennung, Mustern, ignorierten Wörtern; Seiten Ränge (nur Twink-Ränge), Dungeonrollen, Abkürzungen. Discord-Seite (Rollenzuordnung, Rangprüfung, Namensregel, Schwellwerte, Vorlagen) bleibt Offizieren.
+- **Vollständigkeit der Zeile:** zusätzlich `-P` (Dungeonrollen aus öffentlicher Notiz aus). Damit enthält die Zeile alles, was der Mitgliederlauf (`Engine.memberRun`) liest.
+
+Nach Test 2 (2026-12-02):
+- **Editor bestätigt:** `CommunitiesGuildTextEditFrame` (Blizzard_Communities, GuildInfo.xml), Titel "Gildeninformation", Knöpfe Annehmen/Schließen.
+- **Länge:** Der Editor nimmt genau 497 Zeichen an (`GuildSettings.INFO_MAX`).
+- **Zeitpunkt:** Abgleich nicht mehr 30 s nach dem Login, sondern beim ersten Öffnen des Reiters im Gildenfenster oder des Addon-Fensters (0,5 s Verzögerung, damit das Fenster zuerst steht). Nutzerwunsch: Spieler nicht direkt nach dem Start mit Fenstern überhäufen.
+- **Standardkürzel** wieder `M`/`R`; `mDD`/`rDD` werden in Notizen erkannt (`DungeonRoles.LEGACY_ABBR`).
+- **Format** `TGR={...}` statt `TGR1 ...` (Nutzerwunsch). Fehler aus dem Test: `TGR1 r+Vertretung-P` wurde als Rang "Vertretung-P" gelesen (`-P` ohne `;`), dadurch fiel der von Hand gesetzte Rang "Vertretung" weg. Jetzt werden `-R`/`-N`/`-P` (Großbuchstaben) auch direkt hinter einem vollständigen Eintrag erkannt; Werte, die auf `-R`/`-N`/`-P` enden, schreibt das Addon nicht in den Eintrag.
+
+Nach Test 3 (2026-12-02):
+- **Offiziers-Code `#TGRO1`** (Nutzerwunsch): eigener Export/Import für alles, was nur auf Offiziersseiten steht (gelesene Notizen, Namensregel, Schwellwerte, Gastrollen, Rollenzuordnung `RM;Rolle;Rang`, Rangprüfung, alle vier Notizvorlagen und ihre Prüfung, Mindeststatus vorbereiteter Notizen). Auf der Seite *Einstellungen teilen* unter einer Trennlinie, nur für Offiziere; die Seite scrollt dafür.
+- **`#TGRS1` enthält jetzt nur noch Mitglieder-Einstellungen** (was auch auf den Seiten für Mitglieder steht) - Grundsatz des Nutzers: übertragen wird nur, was man selbst einstellen kann. Beide Codes überschneiden sich nicht; persönliche Einstellungen stehen in keinem (`GuildSettings.CODE_KEYS`). Ein Code an der falschen Stelle wird mit Hinweis abgewiesen.
+
+Nach Test 4 (2026-12-02): Seite, Scrollen, beide Codes, Abweisen an falscher Stelle, `TGR={r+Vertretung-P}`, Vormerkung, Kürzel, Längenanzeige und Übernehmen bestätigt. Der Abstand vor dem Offiziersbereich war zu groß: die Trennlinie sitzt jetzt 20 px unter dem untersten Element beider Spalten (wird nach dem Aufbau und nach jeder Import-Meldung neu gesetzt).
+
+Entscheidung (Nutzer, 2026-12-02): Der Offiziers-Code `#TGRO1` enthält **alle** gemeinsamen Einstellungen (Mitglieder- + Offiziers-Einstellungen), damit Offiziere sich abstimmen, bevor es per `#TGRS1` oder Gildeninformation an die Gilde geht. `#TGRS1` bleibt auf die Mitglieder-Einstellungen beschränkt.
+
+**Zuletzt online** (Nutzerwunsch, 2026-12-02): Mitgliederansicht im Gildenfenster - schmale letzte Spalte (46 px, Uhr-Symbol im Kopf, Tooltip mit Erklärung), Wert des zuletzt gespielten Charakters des Spielers, bei aufgeklappten Twinks je Charakter (`5h`/`3T`/`2M`/`1J`, `jetzt`). Tooltip je Charakter ausgeschrieben, Sortierung. Nach Test 7 (Nutzer): kein eigener Filter, stattdessen in der Suche: `1T`/`1 Tag`/`1Tag`/`1Tage` = genau dieser Wert, `>`/`<`/`>=`/`<=` vergleichen (verglichen wird der angezeigte Wert). Suche allgemein (beide Ansichten): nur Trefferzeilen; Twink-Treffer bringt seinen Main ausgegraut mit, übrige Twinks ausgeblendet; Wörter müssen in derselben Zeile stehen. Tippfehler nicht mehr im ersten Buchstaben ("tage" fand "Magier"). Stehen Twinks unter dem Main, zeigt die Main-Zeile ihren eigenen Wert statt den des Spielers.
+
+Nach Test 8 (2026-12-02): Fehler - bei einem Main-Treffer zeigte die Main-Zeile den Wert des zuletzt gespielten Twinks ("2 Tage" gesucht, Zeile zeigte "14h"); jetzt zeigt die Main-Zeile bei jedem Zeilenfilter ihren eigenen Wert. Der Schalter "Alle Charaktere" (vorher nur mit Online: auch Offline-Charaktere von Online-Spielern) ist jetzt ein Umschalter *Alle Charaktere / Nur Twinks / Nur Mains* (Standard: alle, Filter `charType`), unabhängig von *Online*. Suche, Online und dieser Schalter folgen derselben Zeilenregel: Gezeigt wird jede Zeile, die zu allem passt; ein Main, der nur Überschrift seiner Twinks ist, wird ausgegraut. Die alte Funktion "Offline-Charaktere von Online-Spielern zeigen" entfällt. Quelle `GetGuildRosterLastOnline` (Jahre/Monate/Tage/Stunden). Seitliches Scrollen nicht nötig: die Spalte hat feste Breite, Charakter/Notizen/Rang teilen sich den Rest wie bisher (schmale Fenster lassen die Notizen weg). In der Offiziersansicht (Addon-Fenster) bisher nicht.
+
+Offen / im Spiel prüfen: siehe Testliste (Test 5).
 
 ## Ideen für später
 

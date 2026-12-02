@@ -390,16 +390,7 @@ end
 
 -- Note words that never name a main: dungeon roles, professions, twink keywords.
 local function wordSkipper(settings, patterns)
-    local lists = {}
-    for key, words in pairs(settings.dungeonRoleKeywords or {}) do
-        lists[key] = { unpack(words) }
-    end
-    for role, abbr in pairs(settings.abbreviations and settings.abbreviations.roles or {}) do
-        if lists[role] and ns.Util.trim(abbr) ~= "" then
-            table.insert(lists[role], 1, abbr)
-        end
-    end
-    local roles = ns.DungeonRoles and ns.DungeonRoles.BuildKeywords(lists) or {}
+    local roles = ns.DungeonRoles and ns.DungeonRoles.BuildKeywords(ns.DungeonRoles.KeywordLists(settings)) or {}
     local profs = ns.Professions
         and ns.Professions.BuildKeywords(settings.abbreviations and settings.abbreviations.professions) or {}
     return function(tok)

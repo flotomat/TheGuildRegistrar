@@ -96,6 +96,32 @@ function DR.BuildKeywords(lists)
     return Text.keywordMap(lists, { "tank", "heal", "melee", "ranged", "dd" })
 end
 
+-- Default abbreviations and those of test versions: notes written with them stay readable even if
+-- the guild chose its own abbreviation.
+DR.LEGACY_ABBR = { melee = { "M", "mDD" }, ranged = { "R", "rDD" } }
+
+-- Word lists per role from the settings: the keywords, the own abbreviation first, then the
+-- abbreviations of earlier versions.
+function DR.KeywordLists(s)
+    local lists = {}
+    for key, words in pairs(s.dungeonRoleKeywords or {}) do
+        lists[key] = { unpack(words) }
+    end
+    for role, abbr in pairs(s.abbreviations and s.abbreviations.roles or {}) do
+        if lists[role] and ns.Util.trim(abbr) ~= "" then
+            table.insert(lists[role], 1, abbr)
+        end
+    end
+    for role, words in pairs(DR.LEGACY_ABBR) do
+        if lists[role] then
+            for _, w in ipairs(words) do
+                lists[role][#lists[role] + 1] = w
+            end
+        end
+    end
+    return lists
+end
+
 -- Roles named in a text: { roles = { role = true }, order = { role, ... }, generic = bool }.
 -- Every word is checked on its own and together with the next word ("Nahkampf DD", "Melee-DD").
 function DR.Detect(text, keywords)
@@ -179,16 +205,7 @@ ctx = {
 function DR.Evaluate(rows, ctx)
     local s = ctx.settings
     local manual = ctx.manual or {}
-    local lists = {}
-    for key, words in pairs(s.dungeonRoleKeywords or {}) do
-        lists[key] = { unpack(words) }
-    end
-    for role, abbr in pairs(s.abbreviations and s.abbreviations.roles or {}) do
-        if lists[role] and ns.Util.trim(abbr) ~= "" then
-            table.insert(lists[role], 1, abbr)
-        end
-    end
-    local keywords = DR.BuildKeywords(lists)
+    local keywords = DR.BuildKeywords(DR.KeywordLists(s))
     local sources = sourceList(s)
     local enabled = {}
     for _, k in ipairs(sources) do

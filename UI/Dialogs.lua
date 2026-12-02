@@ -193,6 +193,60 @@ function Dialogs.ShowDeleteWarning(title, text, counts, onAccept, acceptLabel)
     d:Raise()
 end
 
+-- Guild settings from the guild info ---------------------------------------------------------
+-- Lists what the block in the guild info would change. "Take over" / "Decline"; ESC or the close
+-- button decide nothing (asked again in the next session).
+
+local gsDialog
+function Dialogs.ShowGuildSettings(status)
+    if not gsDialog then
+        local d = named(baseDialog(500, 220))
+        gsDialog = d
+        d.text = W.Label(d, "", "GameFontHighlight")
+        d.text:SetPoint("TOPLEFT", 14, -40)
+        d.text:SetPoint("RIGHT", -14, 0)
+        d.text:SetJustifyV("TOP")
+        d.list = W.Label(d, "", "GameFontHighlight")
+        d.list:SetPoint("TOPLEFT", d.text, "BOTTOMLEFT", 0, -10)
+        d.list:SetPoint("RIGHT", -14, 0)
+        d.list:SetJustifyV("TOP")
+        d.hint = W.Label(d, "", "GameFontDisableSmall")
+        d.hint:SetPoint("TOPLEFT", d.list, "BOTTOMLEFT", 0, -10)
+        d.hint:SetPoint("RIGHT", -14, 0)
+        d.hint:SetJustifyV("TOP")
+        d.ok = W.Button(d, "", 140, 22, function()
+            d:Hide()
+            ns.GuildInfo.Accept(d.status)
+        end)
+        d.ok:SetPoint("BOTTOMRIGHT", -154, 12)
+        d.no = W.Button(d, "", 130, 22, function()
+            d:Hide()
+            ns.GuildInfo.Decline(d.status)
+        end)
+        d.no:SetPoint("BOTTOMRIGHT", -14, 12)
+    end
+    local d = gsDialog
+    d.status = status
+    d.title:SetText(L.GI_DIALOG_TITLE)
+    d.text:SetText(L.GI_DIALOG_TEXT)
+    local lines = ns.GuildInfo.DescribeChanges(status.changes)
+    if #lines > 14 then
+        local more = #lines - 12
+        for i = #lines, 13, -1 do
+            lines[i] = nil
+        end
+        lines[#lines + 1] = string.format(L.GI_DIALOG_MORE, more)
+    end
+    d.list:SetText(table.concat(lines, "\n"))
+    d.hint:SetText(L.GI_DIALOG_HINT)
+    d.ok:SetText(L.GI_ACCEPT)
+    d.no:SetText(L.GI_DECLINE)
+    d:SetHeight(math.max(200, 40 + d.text:GetStringHeight() + 10 + d.list:GetStringHeight() + 10
+        + d.hint:GetStringHeight() + 50))
+    d:Show()
+    d:Raise()
+end
+
 -- Prepare note dialog ------------------------------------------------------------------
 -- Edit the prepared text of one note (public or officer) with a byte counter (guild notes hold at
 -- most 31 bytes). `row` may be nil (opened from the guild window companion): then no template

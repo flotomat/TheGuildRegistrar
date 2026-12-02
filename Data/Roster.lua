@@ -71,6 +71,33 @@ function Roster.RankNames()
     return ranks
 end
 
+-- Hours since a character was last online, from the parts the game reports (years, months, days,
+-- hours; months and years averaged). nil if unknown.
+function Roster.OfflineHours(lastOnline)
+    if not lastOnline then
+        return nil
+    end
+    local days = (lastOnline.y or 0) * 365 + (lastOnline.m or 0) * 30.44 + (lastOnline.d or 0)
+    return math.floor(days * 24 + (lastOnline.h or 0))
+end
+
+-- Time since the last login of roster entry `i`: lastOnline = { y, m, d, h } (nil while online or if
+-- the game does not tell), offlineHours (0 while online, nil if unknown).
+local function lastOnlineOf(i, online)
+    if online then
+        return nil, 0
+    end
+    if not GetGuildRosterLastOnline then
+        return nil, nil
+    end
+    local ok, y, m, d, h = pcall(GetGuildRosterLastOnline, i)
+    if not ok or (y == nil and m == nil and d == nil and h == nil) then
+        return nil, nil
+    end
+    local lo = { y = y or 0, m = m or 0, d = d or 0, h = h or 0 }
+    return lo, Roster.OfflineHours(lo)
+end
+
 -- Returns the list of characters (see Matching/Players.lua for the shape) or nil if not available.
 function Roster.Read()
     if ns.demoActive then
@@ -89,7 +116,10 @@ function Roster.Read()
             local short, realm = name:match("^([^%-]+)%-(.+)$")
             short = short or name
             realm = realm or realmNow
+            local lastOnline, offlineHours = lastOnlineOf(i, online)
             list[#list + 1] = {
+                lastOnline = lastOnline,
+                offlineHours = offlineHours,
                 index = i,
                 name = short,
                 fullName = short .. "-" .. realm,
