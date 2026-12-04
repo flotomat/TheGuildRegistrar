@@ -12,18 +12,20 @@ local Matcher = ns.Matcher
 -- `member`: width in member mode (0 = column hidden). In the guild window tab (`compact`) the widths
 -- are computed from the available width (computeLayout), so that a row always fits in one line.
 -- `short`: column title where the column is narrow (guild window tab); `icon`: the title is this
--- icon in the guild window tab (with the full title in the header tooltip).
+-- icon in the guild window tab (with the full title in the header tooltip); `tight`: narrow column,
+-- the sort arrow is shown without brackets.
 local LASTON_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_01"
 local COLUMNS = {
     { key = "expand", title = "", width = 22, member = 22 },
     { key = "status", title = "COL_STATUS", width = 100, member = 0 },
-    { key = "discord", title = "COL_DISCORD", width = 160, member = 0 },
-    { key = "char", title = "COL_CHARACTER", width = 160, member = 220 },
+    { key = "discord", title = "COL_DISCORD", width = 150, member = 0 },
+    { key = "char", title = "COL_CHARACTER", width = 146, member = 204 },
+    { key = "level", title = "COL_LEVEL", tight = true, width = 46, member = 46 },
     { key = "roles", title = "COL_DUNGEON_ROLES", short = "COL_ROLES_SHORT", width = 46, member = 60 },
     { key = "profs", title = "COL_PROFESSIONS", width = 76, member = 110 },
-    { key = "notes", title = "COL_NOTES", width = 162, member = 400 },
+    { key = "notes", title = "COL_NOTES", width = 150, member = 370 },
     { key = "rank", title = "COL_RANK", width = 124, member = 170 },
-    { key = "hints", title = "COL_HINTS", width = 140, member = 0 },
+    { key = "hints", title = "COL_HINTS", width = 130, member = 0 },
     -- last login: only in the guild window tab, at the very end, as narrow as "11M" / "jetzt"
     { key = "lastOnline", title = "COL_LASTON", icon = LASTON_ICON, tooltip = "LASTON_HEADER_TOOLTIP", width = 0,
         member = 0 },
@@ -75,10 +77,12 @@ local SCROLLBAR = 22 -- room for the list's scroll bar
 
 -- Width of the last-login column: room for "11M", "<1h" or "jetzt" in the font of the guild window tab.
 local LASTON_WIDTH = 46
+-- Level column: room for its title with the sort arrow.
+local LEVEL_WIDTH = 48
 
--- Guild window tab: fixed columns for the [+], role and profession icons and the last login;
+-- Guild window tab: fixed columns for the [+], level, role and profession icons and the last login;
 -- character, notes and rank share the rest. Narrow frames drop the notes column (they stay in the
--- tooltip).
+-- tooltip), very narrow ones the level as well.
 local function compactWidths(width)
     local w = {}
     for _, col in ipairs(COLUMNS) do
@@ -90,10 +94,14 @@ local function compactWidths(width)
     w.lastOnline = LASTON_WIDTH
     local rest = math.max(0, math.floor((width or 600) - 4 - SCROLLBAR - w.expand - w.roles - w.profs
         - w.lastOnline))
+    if rest >= LEVEL_WIDTH + 80 then
+        w.level = LEVEL_WIDTH
+        rest = rest - LEVEL_WIDTH
+    end
     local function clamp(v, lo, hi)
         return math.max(lo, math.min(hi, math.floor(v)))
     end
-    if rest >= 360 then
+    if rest >= 310 then
         w.char = clamp(rest * 0.36, 130, 230)
         w.rank = clamp(rest * 0.24, 90, 160)
         w.notes = rest - w.char - w.rank
@@ -308,7 +316,7 @@ local function playerText(row)
     if not p then
         return "|cff777777-|r"
     end
-    local s = charText(p.main) .. string.format(" |cff888888%s|r", p.main.level or "")
+    local s = charText(p.main)
     local n = #altChars(row) -- always all alts, also with the online filter
     if n > 0 then
         s = s .. string.format(" |cff33dd33(+%d)|r", n)
@@ -444,9 +452,9 @@ end
 -- Searchable fields per row, built on first use. Rows are new tables after every comparison
 -- run, so the cache never holds outdated texts.
 local searchIndex = setmetatable({}, { __mode = "k" })
--- current query: words, time conditions on the last login ("1T", "> 1 Monat"), typo tolerance and a
--- generation counter for the per-row result cache
-local search = { query = nil, words = {}, conds = {}, typos = true, gen = 0 }
+-- current query: words, time conditions on the last login ("1T", "> 1 Monat"), level ranges ("20-30"),
+-- typo tolerance and a generation counter for the per-row result cache
+local search = { query = nil, words = {}, conds = {}, levels = {}, typos = true, gen = 0 }
 -- show search hits even if other filters hide them (switched by the hint next to the notes row)
 local showAllHits = false
 
@@ -454,7 +462,7 @@ local FIELD_LABELS = {
     status = "COL_STATUS", discord = "SEARCH_FIELD_DISCORD", roles = "SEARCH_FIELD_ROLES",
     char = "COL_CHARACTER", realm = "SEARCH_FIELD_REALM", note = "SEARCH_FIELD_NOTE",
     officerNote = "SEARCH_FIELD_OFFICER_NOTE", rank = "COL_RANK", class = "SEARCH_FIELD_CLASS",
-    level = "SEARCH_FIELD_LEVEL", hints = "COL_HINTS", dungeonRoles = "COL_DUNGEON_ROLES",
+    level = "COL_LEVEL", hints = "COL_HINTS", dungeonRoles = "COL_DUNGEON_ROLES",
     professions = "TOOLTIP_PROFESSIONS",
 }
 
@@ -512,19 +520,20 @@ local function setQuery(text)
         search.query, search.typos = q, typos
         local conds, rest = ns.Search.parseTime(q)
         search.conds = conds
+        search.levels, rest = ns.Search.parseLevel(rest)
         rest = ns.Util.trim(rest)
         search.words = (rest ~= "") and ns.Search.parse(rest) or {}
         search.gen = search.gen + 1
     end
-    return #search.words > 0 or #search.conds > 0
+    return #search.words > 0 or #search.conds > 0 or #search.levels > 0
 end
 
 local function isSearching()
-    return #search.words > 0 or #search.conds > 0
+    return #search.words > 0 or #search.conds > 0 or #search.levels > 0
 end
 
 -- Search hits per line: a line (the main with the fields of the whole row, or one alt with its own
--- fields) is a hit if it contains every word and its last login meets the time conditions.
+-- fields) is a hit if it contains every word and its last login and level meet the conditions.
 -- Returns { main = bool, alts = { [char] = true }, any = bool } (cached per query).
 local function lineHits(row)
     local idx = rowFields(row)
@@ -543,6 +552,9 @@ local function lineHits(row)
             return false
         end
         if #search.conds > 0 and not ns.Search.matchTime(c, search.conds) then
+            return false
+        end
+        if not ns.Search.matchLevel(c, search.levels) then
             return false
         end
         return true
@@ -584,6 +596,10 @@ local function foundInText(row, char)
         seen[L.COL_LASTON] = true
         parts[#parts + 1] = L.COL_LASTON
     end
+    if #search.levels > 0 then
+        seen[L.COL_LEVEL] = true
+        parts[#parts + 1] = L.COL_LEVEL
+    end
     for _, fld in ipairs(searchHits(row)) do
         if char == nil or fld.owner == char then
             local label = L[FIELD_LABELS[fld.key] or "COL_STATUS"]
@@ -620,6 +636,10 @@ local function sortValue(row, key)
         return row.member and ns.Text.key(row.member.display) or "~"
     elseif key == "char" then
         return row.player and ns.Text.key(row.player.main.name) or "~"
+    elseif key == "level" then
+        -- the main's level; rows without a character come last in both directions
+        local level = row.player and row.player.main.level
+        return level or (filters().sortAsc ~= false and 1e9 or -1)
     elseif key == "notes" then
         return row.player and ns.Text.key(row.player.main.note or "") or "~"
     elseif key == "rank" then
@@ -867,7 +887,7 @@ local function reasonText(r)
 end
 
 local function addCharLines(c, label)
-    GameTooltip:AddDoubleLine((label and (label .. ": ") or "") .. charText(c) .. string.format(" |cffaaaaaa(%s)|r", c.level or "?"),
+    GameTooltip:AddDoubleLine((label and (label .. ": ") or "") .. charText(c),
         c.rankName or "", 1, 1, 1, 0.8, 0.8, 0.8)
     local usePublic, useOfficer = notesUsed()
     local unused = " |cff888888(" .. L.TOOLTIP_NOTE_UNUSED .. ")|r"
@@ -1630,7 +1650,7 @@ end
 --   status / Discord / character: assignments (Discord member and alt / main)
 --   dungeon roles, professions, notes: only those
 --   rank / hints ("To change"): everything
-local ASSIGN_COLUMNS = { expand = true, status = true, discord = true, char = true }
+local ASSIGN_COLUMNS = { expand = true, status = true, discord = true, char = true, level = true }
 
 -- Member mode: only what a guild member needs (whisper, copy names); no officer functions.
 local function openMemberMenu(row, c, isChild)
@@ -1977,13 +1997,14 @@ local function updateRow(row, data)
         end
         row.cols[2]:SetText("|cff999999" .. L.TOOLTIP_TWINK .. "|r" .. status)
         row.cols[3]:SetText("")
-        row.cols[4]:SetText(charText(c) .. string.format(" |cff888888%s|r", c.level or "")
+        row.cols[4]:SetText(charText(c)
             .. (memberMode() and ("  |cff999999" .. L.TOOLTIP_TWINK .. "|r") or ""))
-        row.cols[5]:SetText(W.RoleIcons(c.dungeonRoles, iconSize))
-        row.cols[6]:SetText(W.ProfIcons(c.professions, iconSize))
-        row.cols[7]:SetText(notesText(c))
-        row.cols[8]:SetText(charRankText(parent, c))
-        row.cols[9]:SetText(#(c.advice or {}) > 0 and ("|cffffaa44" .. shortList(c.advice) .. "|r") or "")
+        row.cols[COL_INDEX.level]:SetText(c.level or "")
+        row.cols[COL_INDEX.roles]:SetText(W.RoleIcons(c.dungeonRoles, iconSize))
+        row.cols[COL_INDEX.profs]:SetText(W.ProfIcons(c.professions, iconSize))
+        row.cols[COL_INDEX.notes]:SetText(notesText(c))
+        row.cols[COL_INDEX.rank]:SetText(charRankText(parent, c))
+        row.cols[COL_INDEX.hints]:SetText(#(c.advice or {}) > 0 and ("|cffffaa44" .. shortList(c.advice) .. "|r") or "")
         row.cols[COL_INDEX.lastOnline]:SetText(W.LastOnlineShort(c))
         updateNoteButtons(row, parent, c)
         local alpha = dimOf(c) and SOFT_ALPHA or 1
@@ -2005,13 +2026,14 @@ local function updateRow(row, data)
         and string.format(" |cff888888%d%%|r", data.score * 100) or ""))
     row.cols[3]:SetText(data.member and data.member.display or ("|cff777777" .. L.SIDE_NO_DISCORD .. "|r"))
     row.cols[4]:SetText(data.player and playerText(data) or ("|cff777777" .. L.SIDE_NO_CHAR .. "|r"))
-    row.cols[5]:SetText(data.player and W.RoleIcons(data.player.main.dungeonRoles, iconSize) or "")
-    row.cols[6]:SetText(data.player and W.ProfIcons(data.player.main.professions, iconSize) or "")
-    row.cols[7]:SetText(notesText(data.player and data.player.main))
-    row.cols[8]:SetText(rankText(data))
+    row.cols[COL_INDEX.level]:SetText(data.player and data.player.main.level or "")
+    row.cols[COL_INDEX.roles]:SetText(data.player and W.RoleIcons(data.player.main.dungeonRoles, iconSize) or "")
+    row.cols[COL_INDEX.profs]:SetText(data.player and W.ProfIcons(data.player.main.professions, iconSize) or "")
+    row.cols[COL_INDEX.notes]:SetText(notesText(data.player and data.player.main))
+    row.cols[COL_INDEX.rank]:SetText(rankText(data))
     updateNoteButtons(row, data, data.player and data.player.main)
     local adv = memberMode() and {} or rowAdvice(data)
-    row.cols[9]:SetText(#adv > 0 and ("|cffffaa44" .. shortList(adv) .. "|r") or "")
+    row.cols[COL_INDEX.hints]:SetText(#adv > 0 and ("|cffffaa44" .. shortList(adv) .. "|r") or "")
     -- last login: the player's (the character played most recently) on a folded row without line
     -- filter, otherwise the main's own value - the line stands for the main character
     local main = data.player and data.player.main
@@ -2467,6 +2489,9 @@ local function create(parent)
                 local arrow = ""
                 if fl.sortKey == b.col.key then
                     arrow = fl.sortAsc and " (+)" or " (-)"
+                    if b.col.tight then
+                        arrow = fl.sortAsc and "+" or "-"
+                    end
                 end
                 local title = (f.compact and b.col.short) and L[b.col.short] or L[b.col.title]
                 if f.compact and b.col.icon then

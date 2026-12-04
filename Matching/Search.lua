@@ -9,7 +9,7 @@
 --      beginning of a word with the right first letter - words of 4 or more letters only, and only
 --      if typo tolerance is on.
 -- Time expressions ("1T", "> 1 Monat", see parseTime) are taken out of the query first; they
--- compare the last login of a character.
+-- compare the last login of a character. Level ranges ("20-30", "> 40", see parseLevel) likewise.
 
 local _, ns = ...
 
@@ -284,6 +284,53 @@ function Search.matchTime(c, conds)
             ok = v >= h - 0.01
         end
         if not ok then
+            return false
+        end
+    end
+    return true
+end
+
+-- Level -----------------------------------------------------------------------------------------
+
+-- Level expressions in a query ("20-30", ">= 40", "=60"): returns the ranges { { min, max } } and the
+-- query without them. Call it after parseTime ("> 20 days" is a time). A number alone stays a word.
+function Search.parseLevel(query)
+    local ranges = {}
+    -- the expression must stand on its own ("2025-12-04" and "T20-30" are ordinary words)
+    local rest = " " .. (query or ""):gsub("%s+", " ") .. " "
+    rest = rest:gsub("%f[^%s](%d+) ?%- ?(%d+)%f[%s]", function(a, b)
+        a, b = tonumber(a), tonumber(b)
+        ranges[#ranges + 1] = { min = math.min(a, b), max = math.max(a, b) }
+        return ""
+    end)
+    rest = rest:gsub("%f[^%s]([<>]?=?) ?(%d+)%f[%s]", function(op, n)
+        n = tonumber(n)
+        if op == "" then
+            return nil
+        end
+        local r = { min = 0, max = math.huge }
+        if op == "=" then
+            r.min, r.max = n, n
+        elseif op == "<" then
+            r.max = n - 1
+        elseif op == "<=" then
+            r.max = n
+        elseif op == ">" then
+            r.min = n + 1
+        else
+            r.min = n
+        end
+        ranges[#ranges + 1] = r
+        return ""
+    end)
+    return ranges, rest
+end
+
+-- Is a character's level inside all ranges?
+function Search.matchLevel(c, ranges)
+    for _, r in ipairs(ranges or {}) do
+        local level = c and c.level
+        if not level or level < r.min or level > r.max then
             return false
         end
     end

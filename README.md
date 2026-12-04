@@ -5,6 +5,12 @@ It shows which Discord account each main and alt belongs to, how certain each ma
 
 *Deutsch: siehe [unten](#deutsch).*
 
+## Getting started
+
+- **Guild members:** install the addon and open the guild window (J). No setup needed.
+- **Officers:** follow the **setup guide** ([English](https://github.com/Flotomat/TheGuildRegistrar/blob/main/docs/setup-guide.md) | [Deutsch](https://github.com/Flotomat/TheGuildRegistrar/blob/main/docs/setup-guide.de.md)). It takes about 10 minutes, once, and includes the helper app Peasant.
+- **Officers with an invite code:** you do not need your own bot, see **Other officers** ([English](https://github.com/Flotomat/TheGuildRegistrar/blob/main/docs/setup-guide.md#8-other-officers) | [Deutsch](https://github.com/Flotomat/TheGuildRegistrar/blob/main/docs/setup-guide.de.md#8-weitere-offiziere)).
+
 ---
 
 ## Who is it for?
@@ -12,21 +18,23 @@ The Guild Registrar is mainly built for guild officers, with three goals:
 - Guild members do not need any extra tools.
 - No data is shared outside the guild.
 - Officers keep track of who is who, which character belongs to which Discord account, and more information about the members such as dungeon roles and professions.
+
 Any guild member, that:
 - wants to see guild member information at a glance, including mains, alts, professions and dungeon roles,
 - wants to get rid of the ingame member list and use a proper search and filter instead.
 
 ---
 
-## The idea
+## The idea and best practices
 
 The focus is the game itself - members should not have to use any extra tools. Still, officers need to keep track of who is who and which character belongs to which Discord account. The Guild Registrar helps with that. **The addon is built for officers, but any guild member can use it** as well: the member view gives an overview of the guild members, their mains, alts, professions and dungeon roles. The idea is that this information is publicly available in the guild notes.
 
 **Assignments should happen automatically.** Every Discord account can own several characters: one main and any number of alts. The addon finds them by itself if the guild keeps a few simple rules:
 
-1. Write the **Discord name into the officer note** (or the public note) of the main, e.g. `DC: Jens`.
+1. Write the **Discord name into the officer note** (or the public note) of the main, e.g. `DC: Jens`. (Be aware that in some countries making these information publicly available may be illegal.)
 2. Let **alts name their main in the public note**: `@Wurstinator` (first, last or full name) or `@Wursti`, where the main carries the tag `#Wursti`. Guild members only see the public note, so this is how they see who belongs together. Alt ranks and notes such as `alt of Wurstinator` keep working but count as less certain; by default only sure references group characters - no grouping is better than a wrong one.
 3. Optional: a **naming rule** for Discord names, e.g. `Nickname | Main`.
+4. Optional: Let your members add professions and dungeon roles to their notes. You can check them against a template and get hints if they are missing or wrong.
 
 Which notes are read is shown above the list and can be switched there (public note, officer note, both or none).
 
@@ -62,7 +70,7 @@ Which notes are read is shown above the list and can be switched there (public n
 
 A game addon cannot access the internet. So there are two parts:
 
-1. **Peasant** - the small helper app for Windows, macOS and Linux (download from the [releases page](https://github.com/Flotomat/TheGuildRegistrar/releases/latest)). With **your own Discord bot** it reads the display names and role names of your server members and copies them to the clipboard. It runs locally in your browser; nothing is sent anywhere else. Other officers do not need their own bot: the guild master creates an **invite code** in Peasant (the bot token, encrypted with a password) and the officers simply redeem it.
+1. **Peasant** - the small helper app for Windows, macOS and Linux ([download and first start](https://github.com/Flotomat/TheGuildRegistrar/blob/main/docs/setup-guide.md#1-download-and-start-peasant-helper-app)). With **your own Discord bot** it reads the display names and role names of your server members and copies them to the clipboard. It runs locally in your browser; nothing is sent anywhere else. Other officers do not need their own bot: the guild master creates an **invite code** in Peasant (the bot token, encrypted with a password) and the officers simply redeem it.
 2. **The addon** - paste the text into the *Matching data* tab (`/tgr`) and the comparison starts.
 
 Setup takes about 10 minutes and is described step by step in the app, in the addon's Setup tab and in the **[setup guide](docs/setup-guide.md)**.
@@ -127,7 +135,7 @@ The Guild Registrar is an independent fan project and is not affiliated with, en
 - Begleitfenster am Gildenfenster: Solange die Mitgliederliste des Blizzard-Gildenfensters offen ist, zeigt ein kleines Fenster Dungeonrollen und Berufe des ausgewählten Mitglieds; **Aufklappen** öffnet das Addon-Fenster (der Knopf erscheint wieder, wenn du es schließt).
 - **Mitgliederansicht im Blizzard-Gildenfenster** für alle: Ein eigener Reiter (Notiz-Symbol) unter den Reitern des Gildenfensters zeigt die Gildenliste mit Mains und Twinks, Dungeonrollen, Berufen, öffentlichen Notizen und Rängen, mit Suche und Filtern, passend zur Größe des Gildenfensters, sodass jeder Eintrag in eine Zeile passt - ohne Status, Discord-Namen, Hinweise und Offiziersaktionen (Rechtsklick: anflüstern, Namen kopieren). Sie ersetzt Blizzards Mitgliederliste, ohne Blizzards Fenster zu verändern. Sie entsteht nur aus dem, was jedes Mitglied sieht - Namen, Ränge und öffentliche Notizen, auch bei Offizieren (keine Offiziersnotizen, Discord-Daten oder manuellen Zuweisungen; die gehören in die Offiziersansicht). Mitglieder haben die Einstellungsseiten, die für die Gruppierung zählen (Mitgliederansicht mit Twink-Erkennung, Mustern und ignorierten Wörtern; Twink-Ränge; Wörter für Dungeonrollen; Abkürzungen) und *Einstellungen teilen* - die Discord-Seite (Rollenzuordnung, Rangprüfung, Namensregel, Schwellwerte, Notizvorlagen) bleibt bei den Offizieren. Es wird nichts importiert und nichts gesendet: Das Addon liest nur, was das Spiel ohnehin anzeigt. Offiziere öffnen mit dem Knopf im Reiter die **Offiziersansicht** (das Addon-Fenster). Ausprobieren mit `/tgr demo member` und dem Gildenfenster (Taste J).
 
-Weil ein Addon nicht ins Internet kann, liest das kleine Hilfsprogramm **Peasant** (Download auf der [Release-Seite](https://github.com/Flotomat/TheGuildRegistrar/releases/latest)) mit **eurem eigenen Discord-Bot** die Mitgliederliste aus und legt sie in die Zwischenablage. Im Spiel fügt ihr sie mit `/tgr` → *Abgleichsdaten* ein (das Fenster lässt sich auch über **Optionen → AddOns** öffnen). Weitere Offiziere brauchen keinen eigenen Bot: Der Gildenmeister erzeugt in Peasant einen **Einladungscode** (das mit einem Passwort verschlüsselte Bot-Token), den die Offiziere einlösen.
+Weil ein Addon nicht ins Internet kann, liest das kleine Hilfsprogramm **Peasant** ([Download und erster Start](https://github.com/Flotomat/TheGuildRegistrar/blob/main/docs/setup-guide.de.md#1-hilfsprogramm-peasant-herunterladen-und-starten)) mit **eurem eigenen Discord-Bot** die Mitgliederliste aus und legt sie in die Zwischenablage. Im Spiel fügt ihr sie mit `/tgr` → *Abgleichsdaten* ein (das Fenster lässt sich auch über **Optionen → AddOns** öffnen). Weitere Offiziere brauchen keinen eigenen Bot: Der Gildenmeister erzeugt in Peasant einen **Einladungscode** (das mit einem Passwort verschlüsselte Bot-Token), den die Offiziere einlösen.
 
 **Datenschutz:** Exportiert werden nur Anzeigenamen und Rollennamen, keine IDs. Der Export wird nicht in einer Datei gespeichert, alle Daten bleiben auf deinem PC, es gibt keinen Server und keine Telemetrie. Importierte Daten lassen sich jederzeit löschen - für die aktuelle Gilde oder für alle Gilden deines Accounts, auch verlassene (Reiter Abgleichsdaten oder `/tgr wipe`). **Du entscheidest, was mit den Daten deiner Mitglieder geschieht, und bist dafür verantwortlich** (z. B. nach der DSGVO) - bitte informiere deine Mitglieder über den Abgleich. Details: [docs/privacy.md](docs/privacy.md#deutsch).
 
