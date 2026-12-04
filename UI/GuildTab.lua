@@ -443,12 +443,23 @@ local function createPanel()
     gear:SetPoint("TOPRIGHT", -6, -4)
     W.Tooltip(gear, L.GUILDTAB_SETTINGS, L.GUILDTAB_SETTINGS_TOOLTIP)
 
+    -- columns of the list (hidden while the list is open in the officer view)
+    local columns = W.Button(panel, L.BTN_COLUMNS, 84, 22, function()
+        local list = ns.UI.tabFrames.results
+        if list and list.compact then
+            list.OpenColumnMenu()
+        end
+    end)
+    columns:SetPoint("RIGHT", gear, "LEFT", -6, 0)
+    W.Tooltip(columns, L.COLUMNS_TITLE, L.COLUMNS_TOOLTIP)
+    panel.columnsButton = columns
+
     -- officer view (addon window), officers only
     local open = W.Button(panel, L.GUILDTAB_OPEN_MAIN, 140, 22, function()
         returnList()
         ns.UI.Show("results")
     end)
-    open:SetPoint("RIGHT", gear, "LEFT", -6, 0)
+    open:SetPoint("RIGHT", columns, "LEFT", -6, 0)
     W.Tooltip(open, L.GUILDTAB_OPEN_MAIN, L.GUILDTAB_OPEN_MAIN_TOOLTIP)
     panel.officerButton = open
 
@@ -472,6 +483,12 @@ local function createPanel()
     end)
     back:SetPoint("TOP", busyText, "BOTTOM", 0, -16)
     panel.busy:Hide()
+    panel.busy:SetScript("OnShow", function()
+        columns:Hide()
+    end)
+    panel.busy:SetScript("OnHide", function()
+        columns:Show()
+    end)
 
     panel:SetScript("OnShow", function()
         pcall(raisePanel, true)

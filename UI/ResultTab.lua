@@ -12,7 +12,7 @@ local Matcher = ns.Matcher
 -- `member`: width in member mode (0 = column hidden). In the guild window tab (`compact`) the widths
 -- are computed from the available width (computeLayout), so that a row always fits in one line.
 -- `short`: column title where the column is narrow (guild window tab); `icon`: the title is this
--- icon in the guild window tab (with the full title in the header tooltip); `tight`: narrow column,
+-- icon (with the full title in the header tooltip); `tight`: narrow column,
 -- the sort arrow is shown without brackets.
 local LASTON_ICON = "Interface\\Icons\\INV_Misc_PocketWatch_01"
 local COLUMNS = {
@@ -26,9 +26,10 @@ local COLUMNS = {
     { key = "notes", title = "COL_NOTES", width = 150, member = 370 },
     { key = "rank", title = "COL_RANK", width = 124, member = 170 },
     { key = "hints", title = "COL_HINTS", width = 130, member = 0 },
-    -- last login: only in the guild window tab, at the very end, as narrow as "11M" / "jetzt"
-    { key = "lastOnline", title = "COL_LASTON", icon = LASTON_ICON, tooltip = "LASTON_HEADER_TOOLTIP", width = 0,
-        member = 0 },
+    -- last login, at the very end, as narrow as "11M" / "jetzt"; `extra`: hidden by default in the
+    -- officer view, the flexible columns make room for it
+    { key = "lastOnline", title = "COL_LASTON", icon = LASTON_ICON, tooltip = "LASTON_HEADER_TOOLTIP", width = 46,
+        member = 0, extra = true },
 }
 
 local ROW_HEIGHT = 20
@@ -80,47 +81,90 @@ local LASTON_WIDTH = 46
 -- Level column: room for its title with the sort arrow.
 local LEVEL_WIDTH = 48
 
+-- Columns the player has hidden in the current view ({ [key] = true }). Their values are in the tooltip.
+local function hiddenColumns()
+    local h = ns.db and ns.db.ui.hiddenColumns
+    return h and h[useMemberResults and "member" or "officer"] or {}
+end
+
+-- Columns the player can hide in the current view (not the [+] and the character).
+local function isOptionalColumn(col)
+    if col.key == "expand" or col.key == "char" then
+        return false
+    elseif useMemberResults then
+        return col.member > 0 or col.key == "lastOnline"
+    end
+    return col.width > 0
+end
+
+-- Is a column visible (neither hidden by the player nor dropped in a narrow frame)?
+local function columnShown(key)
+    return layout.w[COL_INDEX[key]] > 0
+end
+
 -- Guild window tab: fixed columns for the [+], level, role and profession icons and the last login;
 -- character, notes and rank share the rest. Narrow frames drop the notes column (they stay in the
 -- tooltip), very narrow ones the level as well.
-local function compactWidths(width)
+local function compactWidths(width, hidden)
     local w = {}
     for _, col in ipairs(COLUMNS) do
         w[col.key] = 0
     end
     w.expand = 20
-    w.roles = iconSize * 3 + 12
-    w.profs = iconSize * 5 + 8 -- two professions and up to three secondary skills
-    w.lastOnline = LASTON_WIDTH
+    w.roles = hidden.roles and 0 or iconSize * 3 + 12
+    w.profs = hidden.profs and 0 or iconSize * 5 + 8 -- two professions and up to three secondary skills
+    w.lastOnline = hidden.lastOnline and 0 or LASTON_WIDTH
     local rest = math.max(0, math.floor((width or 600) - 4 - SCROLLBAR - w.expand - w.roles - w.profs
         - w.lastOnline))
-    if rest >= LEVEL_WIDTH + 80 then
+    if not hidden.level and rest >= LEVEL_WIDTH + 80 then
         w.level = LEVEL_WIDTH
         rest = rest - LEVEL_WIDTH
     end
     local function clamp(v, lo, hi)
         return math.max(lo, math.min(hi, math.floor(v)))
     end
-    if rest >= 310 then
+    if not hidden.notes and rest >= (hidden.rank and 220 or 310) then
         w.char = clamp(rest * 0.36, 130, 230)
-        w.rank = clamp(rest * 0.24, 90, 160)
+        w.rank = hidden.rank and 0 or clamp(rest * 0.24, 90, 160)
         w.notes = rest - w.char - w.rank
-    else
-        w.char = clamp(rest * 0.6, 80, 230)
+    elseif not hidden.rank then
+        w.char = clamp(rest * 0.6, 80, 320)
         w.rank = math.max(0, rest - w.char)
+    else
+        w.char = math.max(80, rest)
     end
     return w
 end
 
+-- Columns that share the room of hidden columns and make room for extra ones (addon window).
+local FLEXIBLE = { discord = true, char = true, notes = true, rank = true, hints = true }
+
 local function computeLayout(member, compact, width)
     layout.member = member
     local widths = {}
-    local cw = compact and compactWidths(width)
+    local hidden = hiddenColumns()
+    local cw = compact and compactWidths(width, hidden)
+    local free, flexible = 0, 0
     for i, col in ipairs(COLUMNS) do
         if cw then
             widths[i] = cw[col.key]
         else
             widths[i] = member and col.member or col.width
+            if hidden[col.key] then
+                free, widths[i] = free + (col.extra and 0 or widths[i]), 0
+            elseif col.extra then
+                free = free - widths[i]
+            elseif FLEXIBLE[col.key] then
+                flexible = flexible + widths[i]
+            end
+        end
+    end
+    if free ~= 0 then
+        local factor = 1 + free / flexible -- the character column is always there
+        for i, col in ipairs(COLUMNS) do
+            if FLEXIBLE[col.key] then
+                widths[i] = math.floor(widths[i] * factor)
+            end
         end
     end
     local x = 4
@@ -887,7 +931,9 @@ local function reasonText(r)
 end
 
 local function addCharLines(c, label)
-    GameTooltip:AddDoubleLine((label and (label .. ": ") or "") .. charText(c),
+    -- the level only if its column is hidden
+    local level = columnShown("level") and "" or string.format(" |cffaaaaaa(%s)|r", c.level or "?")
+    GameTooltip:AddDoubleLine((label and (label .. ": ") or "") .. charText(c) .. level,
         c.rankName or "", 1, 1, 1, 0.8, 0.8, 0.8)
     local usePublic, useOfficer = notesUsed()
     local unused = " |cff888888(" .. L.TOOLTIP_NOTE_UNUSED .. ")|r"
@@ -1689,7 +1735,8 @@ local function openMenu(row, c, isChild, colKey)
             items[#items + 1] = it
         end
     end
-    if ASSIGN_COLUMNS[colKey] then
+    -- with "rank" and "hints" hidden, the full menu opens on the assignment columns
+    if ASSIGN_COLUMNS[colKey] and (columnShown("rank") or columnShown("hints")) then
         addAssignActions(items, row, c, isChild)
         items[#items + 1] = section(string.format(L.MENU_SECTION_CHAR, c and c.name or "-"))
         addAltActions(items, row, c)
@@ -1939,7 +1986,7 @@ local function updateNoteButtons(row, dataRow, c)
     for _, b in ipairs(row.noteButtons) do
         b:ClearAllPoints()
         b:SetPoint("LEFT", layout.x[notesIdx] + layout.w[notesIdx] - 4 - (#NOTE_BUTTONS - b.index + 1) * (NOTE_BUTTON_SIZE + 1), 0)
-        if c and not member then
+        if c and not member and columnShown("notes") then
             local active = b.kind ~= "auto" and ns.PendingNotes.Get(c.fullName, b.kind) ~= nil
             b:SetAlpha(active and 1 or 0.55)
             b:Show()
@@ -1998,7 +2045,7 @@ local function updateRow(row, data)
         row.cols[2]:SetText("|cff999999" .. L.TOOLTIP_TWINK .. "|r" .. status)
         row.cols[3]:SetText("")
         row.cols[4]:SetText(charText(c)
-            .. (memberMode() and ("  |cff999999" .. L.TOOLTIP_TWINK .. "|r") or ""))
+            .. ((memberMode() or not columnShown("status")) and ("  |cff999999" .. L.TOOLTIP_TWINK .. "|r") or ""))
         row.cols[COL_INDEX.level]:SetText(c.level or "")
         row.cols[COL_INDEX.roles]:SetText(W.RoleIcons(c.dungeonRoles, iconSize))
         row.cols[COL_INDEX.profs]:SetText(W.ProfIcons(c.professions, iconSize))
@@ -2258,6 +2305,42 @@ local function create(parent)
     notesWarn:SetPoint("LEFT", notesCycle, "RIGHT", 12, 0)
     notesWarn:SetPoint("RIGHT", hiddenBtn, "LEFT", -12, 0)
 
+    -- menu to show / hide the columns of this view; it stays open for several changes
+    local function openColumnMenu(anchor)
+        if not anchor then
+            local x, y = GetCursorPosition()
+            local scale = UIParent:GetEffectiveScale()
+            anchor = { x / scale, y / scale }
+        end
+        local hidden = hiddenColumns()
+        local function changed()
+            f.modeKey = nil -- new layout
+            f.Update()
+            openColumnMenu(anchor)
+        end
+        local items = { section(L.COLUMNS_TITLE) }
+        local anyHidden = false
+        for _, col in ipairs(COLUMNS) do
+            if isOptionalColumn(col) then
+                anyHidden = anyHidden or hidden[col.key] == true
+                items[#items + 1] = { text = (hidden[col.key] and W.ICON_NOCHECK or W.ICON_CHECK) .. " " .. L[col.title],
+                    func = function()
+                        hidden[col.key] = not hidden[col.key]
+                        changed()
+                    end }
+            end
+        end
+        items[#items + 1] = { text = L.COLUMNS_SHOW_ALL, disabled = not anyHidden, func = function()
+            for k in pairs(hidden) do
+                hidden[k] = false
+            end
+            changed()
+        end }
+        items[#items + 1] = { text = CLOSE or "Close" }
+        ns.Menu.Open(items, anchor)
+    end
+    f.OpenColumnMenu = openColumnMenu
+
     -- header
     local header = CreateFrame("Frame", nil, f)
     header:SetHeight(22)
@@ -2272,12 +2355,17 @@ local function create(parent)
         fs:SetJustifyH("LEFT")
         b.text = fs
         b.col = col
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- right click: column menu
         local hl = b:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.08)
         if col.key == "expand" then
             -- unfold / fold all
-            b:SetScript("OnClick", function()
+            b:SetScript("OnClick", function(_, button)
+                if button == "RightButton" then
+                    openColumnMenu()
+                    return
+                end
                 local anyClosed = false
                 for _, row in ipairs(f.parentRows or {}) do
                     if #altChars(row) > 0 and not isOpen(row) then
@@ -2293,7 +2381,11 @@ local function create(parent)
             end)
             W.Tooltip(b, W.LocText("TOOLTIP_EXPAND_ALL"))
         else
-            b:SetScript("OnClick", function()
+            b:SetScript("OnClick", function(_, button)
+                if button == "RightButton" then
+                    openColumnMenu()
+                    return
+                end
                 if fl.sortKey == col.key then
                     fl.sortAsc = not fl.sortAsc
                 else
@@ -2380,6 +2472,13 @@ local function create(parent)
     end)
     reset:SetPoint("BOTTOMRIGHT", -2, 4)
 
+    -- addon window only; the guild window tab has its own button above the list
+    local columnsBtn = W.Button(f, L.BTN_COLUMNS, 94, 24, function()
+        openColumnMenu()
+    end)
+    columnsBtn:SetPoint("RIGHT", reset, "LEFT", -8, 0)
+    W.Tooltip(columnsBtn, L.COLUMNS_TITLE, W.LocText("COLUMNS_TOOLTIP"))
+
     -- Show the controls and columns of the current mode (officer view or member mode).
     -- `compact`: shown in the guild window tab (narrower, fewer controls; see UI/GuildTab.lua)
     local function applyMode()
@@ -2442,6 +2541,7 @@ local function create(parent)
         mass:SetShown(not member and not compact)
         export:SetShown(not compact)
         exportNames:SetShown(not compact)
+        columnsBtn:SetShown(not compact)
         onlineCb:ClearAllPoints()
         if small then
             onlineCb:SetPoint("TOPLEFT", 4, -2)
@@ -2494,7 +2594,7 @@ local function create(parent)
                     end
                 end
                 local title = (f.compact and b.col.short) and L[b.col.short] or L[b.col.title]
-                if f.compact and b.col.icon then
+                if b.col.icon then
                     title = string.format("|T%s:16:16|t", b.col.icon)
                     arrow = (fl.sortKey == b.col.key) and (fl.sortAsc and "+" or "-") or ""
                 end

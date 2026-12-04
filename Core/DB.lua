@@ -49,6 +49,9 @@ function DB.Init()
     -- the member view (guild window tab) keeps its own filters, sorted by character by default
     db.ui.memberFilters = Util.fillDefaults(db.ui.memberFilters or { sortKey = "char" }, ns.DEFAULT_FILTERS)
     Util.fillDefaults(db.ui.memberFilters.status, ns.DEFAULT_FILTERS.status)
+    -- columns hidden by the player, per view; personal: never part of the shared settings
+    -- (false = shown on purpose, so that the defaults do not hide it again)
+    db.ui.hiddenColumns = Util.fillDefaults(db.ui.hiddenColumns or {}, { member = {}, officer = { lastOnline = true } })
     ns.db = db
 end
 
