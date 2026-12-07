@@ -748,8 +748,53 @@ local function matchesRole(row, role)
     return false
 end
 
--- Sort rows by the column the user chose (ties: Discord name, then character).
-local function sortRows(out, member)
+-- Sort value of one character for the character columns (nil: no value).
+local function charSortValue(c, key)
+    if key == "char" then
+        return ns.Text.key(c.name)
+    elseif key == "level" then
+        return c.level
+    elseif key == "notes" then
+        return ns.Text.key(c.note or "")
+    elseif key == "profs" then
+        local list = c.professions
+        return (list and list[1]) and ns.Text.key(table.concat(list, " ")) or nil
+    elseif key == "roles" then
+        local r = c.dungeonRoles
+        return (r and r[1]) and (ROLE_ORDER[r[1]] * 10 + (r[2] and ROLE_ORDER[r[2]] or 0)) or nil
+    elseif key == "lastOnline" then
+        return c.offlineHours
+    end
+end
+
+local CHAR_SORT_FALLBACK = { char = "~", notes = "~", profs = "~", roles = 99, lastOnline = 1e9 }
+
+-- Sort value of a row whose main line is filtered out (greyed context): only its listed alts count,
+-- the best of them in sort direction. Row columns (status, Discord, rank, hints) stay as they are.
+local function contextSortValue(row, key, alts, asc)
+    if CHAR_SORT_FALLBACK[key] == nil and key ~= "level" then
+        return sortValue(row, key)
+    end
+    local best
+    for _, c in ipairs(alts) do
+        local v = charSortValue(c, key)
+        if v ~= nil and (best == nil or (asc and v < best) or (not asc and v > best)) then
+            best = v
+        end
+    end
+    if best ~= nil then
+        return best
+    end
+    if key == "level" then
+        return asc and 1e9 or -1
+    end
+    return CHAR_SORT_FALLBACK[key]
+end
+
+-- Sort rows by the column the user chose (ties: Discord name, then character). `lines` (optional):
+-- the passing lines per row; a row whose main line does not pass is sorted by its listed alts only,
+-- otherwise by its main alone.
+local function sortRows(out, member, lines)
     local fl = filters()
     local key, asc = fl.sortKey or "status", fl.sortAsc ~= false
     if key == "expand" then
@@ -758,12 +803,33 @@ local function sortRows(out, member)
     if member and (key == "status" or key == "discord" or key == "hints") then
         key = "char"
     end
+    local cache = {}
+    local function value(row, k)
+        local c = cache[row]
+        if not c then
+            c = {}
+            cache[row] = c
+        end
+        if c[k] == nil then
+            local l = lines and lines[row]
+            if l and l.alts and not l.mainPass and #l.alts > 0 then
+                c[k] = contextSortValue(row, k, l.alts, k ~= key or asc)
+            elseif k == "lastOnline" and l and row.player
+                and (l.alts ~= nil or (#shownAlts(row) > 0 and isOpen(row))) then
+                -- alts listed below: the main line shows (and sorts by) the main's own value
+                c[k] = contextSortValue(row, k, { row.player.main }, asc)
+            else
+                c[k] = sortValue(row, k)
+            end
+        end
+        return c[k]
+    end
     ns.Util.stableSort(out, function(a, b)
-        local va, vb = sortValue(a, key), sortValue(b, key)
+        local va, vb = value(a, key), value(b, key)
         if va == vb then
-            local sa, sb = sortValue(a, "discord"), sortValue(b, "discord")
+            local sa, sb = value(a, "discord"), value(b, "discord")
             if sa == sb then
-                return sortValue(a, "char") < sortValue(b, "char")
+                return value(a, "char") < value(b, "char")
             end
             return sa < sb
         end
@@ -878,7 +944,7 @@ local function filteredRows()
             lines[row] = { mainPass = mainPass, alts = alts }
         end
     end
-    sortRows(out, member)
+    sortRows(out, member, lines)
 
     -- alts below their main: with a line filter the passing alts (the main heads them, greyed out
     -- unless it passes itself), otherwise all alts of unfolded players
