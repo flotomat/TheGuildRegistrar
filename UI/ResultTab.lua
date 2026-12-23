@@ -1539,7 +1539,8 @@ local function roleEntries(c)
         return list
     end
     local manual = E.GetManualDungeonRoles(c.fullName)
-    local current = manual or c.dungeonRoles or {}
+    -- choosing a role replaces the default of the class
+    local current = manual or ns.DungeonRoles.Named(c)
     local has = {}
     for _, r in ipairs(current) do
         has[r] = true

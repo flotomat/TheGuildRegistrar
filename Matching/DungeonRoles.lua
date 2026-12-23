@@ -8,9 +8,11 @@
 -- What a class can do (no specializations are evaluated):
 --   Warrior T/M, Rogue M, Paladin T/H/M, Priest H/R, Mage R, Warlock R, Hunter M/R,
 --   Druid T/H/M/R, Shaman H/M/R
--- A generic "DD"/"DPS" is resolved by the class if it has only one kind of DD, otherwise it is a hint.
+-- A generic "DD"/"DPS" is resolved by the class if it has only one kind of DD or a default role,
+-- otherwise it is a hint.
+-- If no source names a role, classes with a default role (CLASS_DEFAULT) get it, source "class".
 --
--- Results: c.dungeonRoles = { "tank", ... } (may be empty), c.dungeonRoleSource = source key or nil,
+-- Results: c.dungeonRoles = { "tank", ... } (may be empty), c.dungeonRoleSource = source key, "class" or nil,
 -- c.dungeonAdvice / row.dungeonAdvice = advice entries (see Advice.lua) with codes DROLE_*.
 
 local _, ns = ...
@@ -36,6 +38,10 @@ DR.CLASS_ROLES = {
     SHAMAN = { heal = true, melee = true, ranged = true },
 }
 
+-- Assumed if no source names a role: the only role of the class; for hunters ranged, even though
+-- they can also fight in melee.
+DR.CLASS_DEFAULT = { ROGUE = "melee", MAGE = "ranged", WARLOCK = "ranged", HUNTER = "ranged" }
+
 local ROLE_INDEX = {}
 for i, r in ipairs(DR.ROLES) do
     ROLE_INDEX[r] = i
@@ -59,6 +65,19 @@ function DR.ClassRoles(classFile)
         end
     end
     return list
+end
+
+-- Give a character without any source the default role of its class.
+function DR.ApplyDefault(c)
+    local role = DR.CLASS_DEFAULT[c.classFile or ""]
+    if role and not c.dungeonRoleSource then
+        c.dungeonRoles, c.dungeonRoleSource = { role }, "class"
+    end
+end
+
+-- Roles somebody actually named, without the default of the class (note templates and note check).
+function DR.Named(c)
+    return c.dungeonRoleSource ~= "class" and c.dungeonRoles or {}
 end
 
 -- Roles sorted in the fixed display order, without duplicates.
@@ -164,6 +183,8 @@ function DR.Resolve(found, classFile)
         end
         if #dds == 1 then
             take(dds[1])
+        elseif DR.CLASS_DEFAULT[classFile or ""] then
+            take(DR.CLASS_DEFAULT[classFile])
         elseif #dds > 1 then
             issues[#issues + 1] = { code = "GENERIC" }
         end
@@ -300,6 +321,7 @@ function DR.Evaluate(rows, ctx)
                     end
                 end
             end
+            DR.ApplyDefault(c) -- after the hints: a default contradicts nobody
             if #c.dungeonRoles == 0 then
                 counts.none = counts.none + 1
             end

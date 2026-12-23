@@ -205,7 +205,7 @@ function Advice.templateValues(row, c, settings)
     local m = row.member
     local main = mainOf(row, c)
     local abbr = settings and settings.abbreviations or {}
-    local roles = abbreviate(c.dungeonRoles, abbr.roles)
+    local roles = abbreviate(ns.DungeonRoles.Named(c), abbr.roles)
     local profs = abbreviate(c.professions, abbr.professions)
     local isMain = (main == c)
     local values = {
@@ -239,7 +239,7 @@ function Advice.templateValues(row, c, settings)
         variants[#variants + 1] = v
     end
     values._variants = variants
-    return values, { roles = c.dungeonRoles or {}, professions = c.professions or {} }
+    return values, { roles = ns.DungeonRoles.Named(c), professions = c.professions or {} }
 end
 
 local function isAlt(row, c)
