@@ -174,6 +174,54 @@ for _, compact in ipairs({ false, true }) do
     end
 end
 
+-- Tags and references ("#Silver" / "@Silver") --------------------------------------------------
+print("Tags and references")
+do
+    local settings = ns.DB.Guild().settings
+    local function group(list)
+        local roster = {}
+        for i, e in ipairs(list) do
+            roster[i] = { name = e[1], fullName = e[1] .. "-", rank = 5, rankName = e[2], note = e[3],
+                officerNote = "", index = i }
+        end
+        local view = ns.Players.memberView(roster, settings)
+        ns.Players.build(roster, settings, {})
+        local byName = {}
+        for _, x in ipairs(roster) do
+            byName[x.name] = x
+        end
+        return view, byName
+    end
+    -- the main's tag is also the first name of all her characters
+    local silver = {
+        { "Silver Dawnweaver", "Abendschüler", "#Silver - H - Schneider/VZ" },
+        { "Silver Lightshield", "Twink", "Julia - BB" },
+        { "Silver Shadowclaw", "Twink", "Julia - Heiler / DD" },
+        { "Silver Spellweaver", "Antragsteller", "@Silver - KK/Alchi" },
+    }
+    local view, by = group(silver)
+    for _, n in ipairs({ "Silver Lightshield", "Silver Shadowclaw", "Silver Spellweaver" }) do
+        eq("member view: " .. n, view[n .. "-"], "Silver Dawnweaver-")
+    end
+    check("tag wins: no contradiction at the twink", by["Silver Spellweaver"].noteConflict == nil)
+    check("own twinks do not clash with the tag", by["Silver Dawnweaver"].tagConflict == nil)
+    -- another main with that name: the tag still decides, the officer is told about the clash
+    silver[5] = { "Silver Stranger", "Abendschüler", "Petra" }
+    view, by = group(silver)
+    eq("tag beats the name of another main", view["Silver Spellweaver-"], "Silver Dawnweaver-")
+    eq("the other main stays on its own", view["Silver Stranger-"], "Silver Stranger-")
+    local clash = by["Silver Dawnweaver"].tagConflict
+    eq("clash with another main is reported", clash and (clash.code .. " " .. clash.b), "TAG_CLASH Silver Stranger")
+    -- a tag used twice, or no tag at all, stays ambiguous
+    silver[5][3] = "#Silver"
+    view, by = group(silver)
+    eq("duplicate tag: no grouping", view["Silver Spellweaver-"], "Silver Spellweaver-")
+    eq("duplicate tag: contradiction", (by["Silver Spellweaver"].noteConflict or {}).code, "REF_AMBIGUOUS")
+    silver[1][3], silver[5][3] = "H", "Petra"
+    view = group(silver)
+    eq("name of several characters without tag: no grouping", view["Silver Spellweaver-"], "Silver Spellweaver-")
+end
+
 -- Default role of the class ----------------------------------------------------------------------
 print("Default role of the class")
 local settings = ns.Util.fillDefaults({}, ns.DEFAULT_SETTINGS)

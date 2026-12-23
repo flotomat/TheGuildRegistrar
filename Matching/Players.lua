@@ -19,6 +19,8 @@
 -- Note references (members only see the public note, so everything they need is written there):
 --   "#Tag"  on a main: a short name other characters can refer to ("#Wursti")
 --   "@Ref"  on a twink: names its main by tag, first name, last name or full name ("@Wursti")
+--           A tag wins over names: "@Silver" is the main with "#Silver", even if its twinks (or
+--           others) are called "Silver ..." as well.
 -- Character names may have a first and a last name ("Wurstinator Schlongdong"); every part counts.
 -- Every link twink -> main gets a certainty level (c.linkLevel):
 --   3 "sure"     @Ref or pattern ("twink von X") that hits exactly one character (tag or name
@@ -189,7 +191,8 @@ function Players.buildIndex(chars)
     return idx
 end
 
--- Characters a reference word names (tag or name part; without `exclude`).
+-- Characters a reference word names (tag, else name part; without `exclude`). A tag is given on
+-- purpose to be referred to, so name parts only count if nobody carries the word as tag.
 -- Returns hits (list), exact (bool: false = found by a unique-prefix search, 4+ letters).
 function Players.resolve(idx, word, exclude)
     local f = Text.forms(word)
@@ -207,6 +210,9 @@ function Players.resolve(idx, word, exclude)
     end
     take(idx.tags[f.a])
     take(idx.tags[f.g])
+    if #hits > 0 then
+        return hits, true
+    end
     take(idx.names[f.a])
     take(idx.names[f.g])
     if #hits > 0 or #f.a < 4 then
@@ -494,7 +500,8 @@ function Players.build(roster, settings, decisions)
         end
     end
 
-    -- tags used twice or equal to the name of another character
+    -- tags used twice or equal to the name of another character (not of a twink: nobody refers to
+    -- a twink as main, and the own twinks often share the first name with their main)
     for _, c in ipairs(chars) do
         for _, tag in ipairs(c.tags) do
             local f = Text.forms(tag)
@@ -505,7 +512,7 @@ function Players.build(roster, settings, decisions)
                     end
                 end
                 for _, other in ipairs(idx.names[key] or {}) do
-                    if other ~= c and not c.tagConflict then
+                    if other ~= c and not other.isTwink and not c.tagConflict then
                         c.tagConflict = { code = "TAG_CLASH", a = tag, b = other.name }
                     end
                 end
