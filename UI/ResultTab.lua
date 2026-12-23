@@ -1252,6 +1252,8 @@ local function whisper(c)
     end
 end
 
+ns.UI.Whisper = whisper
+
 local function assignAlt(c, mainFullName)
     local ok, err = ns.Engine.SetAltOf(c.fullName, mainFullName)
     if ok then

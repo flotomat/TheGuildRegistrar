@@ -8,7 +8,9 @@
 --
 -- The member list is the one of the main window: the tab borrows it while the main window is
 -- closed (UI.TabFrame / UI.ReturnTabFrame) and shows it in a narrower layout.
--- The last choice (Registrar tab or Blizzard's) is remembered in ns.db.ui.guildTabActive.
+-- A second side tab shows the role view (UI/RolesView.lua) in the same panel.
+-- The last choice (Registrar tab or Blizzard's) is remembered in ns.db.ui.guildTabActive, the view
+-- of the panel in ns.db.ui.guildTabView.
 
 local _, ns = ...
 
@@ -22,7 +24,8 @@ local BLIZZARD_TABS = { "ChatTab", "RosterTab", "GuildBenefitsTab", "GuildInfoTa
 local ICON = "Interface\\Icons\\INV_Misc_Note_05"
 
 local hooked = false
-local tab, panel, driver
+local tab, rolesTab, panel, driver
+local view = "list" -- what the panel shows: "list" (member list) or "roles" (role view)
 local lent = false -- the member list currently sits in the panel
 
 local function settings()
@@ -58,7 +61,7 @@ GuildTab._blizzardTabs = blizzardTabs
 -- edge and vertically within the window (other buttons near the window, e.g. bars of other
 -- addons below it, do not count).
 local function inTabColumn(f, cf)
-    if f == tab or f == cf or not (f.IsObjectType and f:IsObjectType("Button")) or not f:IsVisible() then
+    if f == tab or f == rolesTab or f == cf or not (f.IsObjectType and f:IsObjectType("Button")) or not f:IsVisible() then
         return false
     end
     local right, cfTop, cfBottom = cf:GetRight(), cf:GetTop(), cf:GetBottom()
@@ -215,12 +218,18 @@ local function placeTab()
         tab:SetPoint("TOPLEFT", _G.CommunitiesFrame, "TOPRIGHT", 2, -300)
         GuildTab.anchor = "window edge"
     end
+    -- the role view's tab right below, in the same rhythm
+    rolesTab:SetSize(tab:GetWidth(), tab:GetHeight())
+    rolesTab:ClearAllPoints()
+    rolesTab:SetPoint("TOPLEFT", tab, "TOPLEFT", 0, -step)
     -- above Blizzard's tabs, so nothing covers it
     local cf = _G.CommunitiesFrame
-    if cf.GetFrameStrata then
-        tab:SetFrameStrata(cf:GetFrameStrata())
+    for _, t in ipairs({ tab, rolesTab }) do
+        if cf.GetFrameStrata then
+            t:SetFrameStrata(cf:GetFrameStrata())
+        end
+        t:SetFrameLevel((cf:GetFrameLevel() or 1) + 10)
     end
-    tab:SetFrameLevel((cf:GetFrameLevel() or 1) + 10)
 end
 
 -- Member list ------------------------------------------------------------------------------
@@ -231,7 +240,7 @@ local function listInMain()
 end
 
 local function lendList()
-    if lent or not panel then
+    if lent or not panel or view ~= "list" then
         return
     end
     if listInMain() then
@@ -269,9 +278,35 @@ end
 -- Called by UI.ReturnTabFrame (the main window took the list back).
 function GuildTab.OnListReturned()
     lent = false
-    if panel and panel:IsShown() then
+    if panel and panel:IsShown() and view == "list" then
         panel.busy:Show()
     end
+end
+
+-- Fill the panel with the current view.
+local function showView()
+    local roles = view == "roles"
+    panel.viewLabel:SetText(roles and L.VIEW_ROLES or L.VIEW_MEMBER)
+    if roles then
+        returnList()
+        panel.busy:Hide()
+        if not panel.roles then
+            panel.roles = ns.RolesView.Create(panel.host)
+            panel.roles:SetAllPoints(panel.host)
+        end
+        panel.roles:Show()
+        panel.roles.Update()
+        if not ns.state.memberResults and not ns.state.running then
+            ns.Engine.Refresh()
+        end
+    else
+        if panel.roles then
+            panel.roles:Hide()
+        end
+        lendList()
+    end
+    -- the columns can only be chosen in the member list
+    panel.columnsButton:SetShown(not roles and not panel.busy:IsShown())
 end
 
 -- Panel --------------------------------------------------------------------------------------
@@ -344,7 +379,7 @@ local function raisePanel(full)
             if not cur then
                 return false
             end
-            if cur == panel or cur == tab then
+            if cur == panel or cur == tab or cur == rolesTab then
                 return true
             end
             cur = cur.GetParent and cur:GetParent()
@@ -359,7 +394,7 @@ local function raisePanel(full)
             end
             for _, ch in ipairs({ f:GetChildren() }) do
                 count = count + 1
-                if ch ~= panel and ch ~= tab then
+                if ch ~= panel and ch ~= tab and ch ~= rolesTab then
                     local ok, shown = pcall(ch.IsShown, ch)
                     if ok and shown then
                         pcall(consider, ch)
@@ -433,8 +468,8 @@ local function createPanel()
 
     local title = W.Label(panel, "The Guild Registrar", "GameFontNormal")
     title:SetPoint("TOPLEFT", 8, -8)
-    local view = W.Label(panel, L.VIEW_MEMBER, "GameFontHighlightSmall")
-    view:SetPoint("LEFT", title, "RIGHT", 8, 0)
+    panel.viewLabel = W.Label(panel, L.VIEW_MEMBER, "GameFontHighlightSmall")
+    panel.viewLabel:SetPoint("LEFT", title, "RIGHT", 8, 0)
 
     -- settings (members and officers)
     local gear = W.Button(panel, L.GUILDTAB_SETTINGS, 110, 22, function()
@@ -487,13 +522,13 @@ local function createPanel()
         columns:Hide()
     end)
     panel.busy:SetScript("OnHide", function()
-        columns:Show()
+        columns:SetShown(view == "list")
     end)
 
     panel:SetScript("OnShow", function()
         pcall(raisePanel, true)
         panel.officerButton:SetShown(isOfficer())
-        lendList()
+        showView()
         ns.GuildInfo.CheckOnOpen()
     end)
     panel:SetScript("OnHide", function()
@@ -501,9 +536,8 @@ local function createPanel()
     end)
 end
 
-local function createTab()
-    local cf = _G.CommunitiesFrame
-    tab = CreateFrame("CheckButton", "TheGuildRegistrarGuildTab", cf)
+local function makeTab(name, target, title, text)
+    local tab = CreateFrame("CheckButton", name, _G.CommunitiesFrame)
     tab:SetSize(36, 36)
     -- plain colours always render (a missing texture file would leave the tab invisible)
     local border = tab:CreateTexture(nil, "BACKGROUND")
@@ -513,11 +547,6 @@ local function createTab()
     local bg = tab:CreateTexture(nil, "BORDER")
     bg:SetAllPoints()
     bg:SetColorTexture(0.05, 0.05, 0.05, 1)
-    local icon = tab:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture(ICON)
-    icon:SetPoint("TOPLEFT", 3, -3)
-    icon:SetPoint("BOTTOMRIGHT", -3, 3)
-    tab.icon = icon
     tab:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
     tab:SetCheckedTexture("Interface\\Buttons\\CheckButtonHilight")
     for _, t in ipairs({ tab:GetHighlightTexture(), tab:GetCheckedTexture() }) do
@@ -527,18 +556,37 @@ local function createTab()
     end
     -- only switches on (like Blizzard's tabs): another tab switches back to its view
     tab:SetScript("OnClick", function()
-        GuildTab.Activate()
+        GuildTab.Activate(target)
+        tab:SetChecked(true) -- a click on the active tab would uncheck it
     end)
     tab:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText("The Guild Registrar", 1, 1, 1)
-        GameTooltip:AddLine(L.GUILDTAB_TOOLTIP, nil, nil, nil, true)
+        GameTooltip:SetText(title, 1, 1, 1)
+        GameTooltip:AddLine(L[text], nil, nil, nil, true)
         GameTooltip:Show()
     end)
     tab:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)
     tab:Hide()
+    return tab
+end
+
+local function createTab()
+    tab = makeTab("TheGuildRegistrarGuildTab", "list", "The Guild Registrar", "GUILDTAB_TOOLTIP")
+    local icon = tab:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture(ICON)
+    icon:SetPoint("TOPLEFT", 3, -3)
+    icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    tab.icon = icon
+    -- role view: the addon's own role icons (tank, healer, damage)
+    rolesTab = makeTab("TheGuildRegistrarRolesTab", "roles", "The Guild Registrar - " .. L.VIEW_ROLES, "ROLESTAB_TOOLTIP")
+    for role, pos in pairs({ tank = { -7, 6 }, heal = { 7, 6 }, melee = { 0, -7 } }) do
+        local t = rolesTab:CreateTexture(nil, "ARTWORK")
+        t:SetTexture(W.ROLE_TEXTURES[role])
+        t:SetSize(14, 14)
+        t:SetPoint("CENTER", pos[1], pos[2])
+    end
 end
 
 -- Public -------------------------------------------------------------------------------------
@@ -547,16 +595,24 @@ function GuildTab.IsActive()
     return panel ~= nil and panel:IsVisible() or false
 end
 
-function GuildTab.Activate()
+-- `target`: "list" or "roles" (default: the view shown last).
+function GuildTab.Activate(target)
     if not tab then
         return
     end
     remember(true)
+    view = target or ns.db.ui.guildTabView or "list"
+    ns.db.ui.guildTabView = (view ~= "list") and view or nil
     if not panel then
         createPanel()
     end
-    panel:Show()
-    tab:SetChecked(true)
+    if panel:IsShown() then
+        showView()
+    else
+        panel:Show() -- OnShow fills it
+    end
+    tab:SetChecked(view == "list")
+    rolesTab:SetChecked(view == "roles")
     if ns.Companion and ns.Companion.Update then
         ns.Companion.Update()
     end
@@ -572,6 +628,7 @@ function GuildTab.Deactivate(keep)
     end
     if tab then
         tab:SetChecked(false)
+        rolesTab:SetChecked(false)
     end
 end
 
@@ -594,11 +651,13 @@ function update()
     if want then
         placeTab()
         tab:Show()
+        rolesTab:Show()
         if remembered() and not (panel and panel:IsShown()) then
             GuildTab.Activate()
         end
     else
         tab:Hide()
+        rolesTab:Hide()
         if panel and panel:IsShown() then
             GuildTab.Deactivate(true)
         end
@@ -619,7 +678,7 @@ function update()
         end
         panel.officerButton:SetShown(isOfficer())
         -- the main window was closed: the list comes back into the panel
-        if not lent and not listInMain() then
+        if view == "list" and not lent and not listInMain() then
             lendList()
         end
     end
@@ -631,16 +690,21 @@ end
 function GuildTab.Open()
     local cf = _G.CommunitiesFrame
     if cf and cf:IsShown() and tab then
-        GuildTab.Activate()
+        GuildTab.Activate("list")
         GuildTab.Update()
         return true
     end
     remember(true)
+    ns.db.ui.guildTabView = nil
     return false
 end
 
 -- Results changed (the list itself is refreshed by UI.OnStateChanged).
 function GuildTab.Refresh()
+    if panel and panel:IsShown() and view == "roles" then
+        panel.roles.Update()
+        return
+    end
     if panel and panel:IsShown() and not lent and not listInMain() then
         lendList()
     end
@@ -761,13 +825,14 @@ function GuildTab.Debug()
     if panel then
         add("panel", tostring((panel:GetFrameStrata())) .. ":" .. tostring((panel:GetFrameLevel())))
     end
+    add("view", view)
     add("error", GuildTab.lastError)
     return table.concat(out, "  ")
 end
 
 -- (tests)
 function GuildTab._frames()
-    return tab, panel
+    return tab, panel, rolesTab
 end
 function GuildTab._lent()
     return lent

@@ -133,6 +133,12 @@ Nach Test 8 (2026-12-02): Fehler - bei einem Main-Treffer zeigte die Main-Zeile 
 
 Offen / im Spiel prüfen: siehe Testliste (Test 5).
 
+## Version 1.5.0: Rollenansicht (Plan vom 2026-12-23)
+
+- **Umgesetzt (Test im Spiel bestätigt 2026-12-23):** zweiter Reiter im Gildenfenster, gleiches Panel wie die Mitgliederliste (`ui.guildTabView`). Gruppiert nach Dungeonrolle aus der Mitgliederansicht (nur öffentliche Notizen), Spalte *Spieler* = Main. Stufenfilter ± eigene Stufe (Standard 3), Bereich, Mindeststufe, alle; *Online* standardmäßig an. Filter je Charakter (Nutzerentscheidung), Schlüssel `UnitGUID` in `ui.roleView`. Code: `Matching/RoleView.lua`, `UI/RolesView.lua`.
+- **Nächste Schritte:** passende Dungeons zur Stufe, danach Gruppenvorschläge (1 Tank, 1 Heiler, 3 DD; je Spieler nur ein Charakter; standardmäßig nur Online, umschaltbar).
+- **Datenquelle Dungeons:** Namen (Spielsprache) und Gruppengröße aus `C_LFGList.GetActivityInfoTable` (im Spiel bestätigt, `minLevel` ist dort 0). Stufenbereiche aus einer eigenen kleinen Tabelle; Zockify, Warcraft Tavern und PC Games stimmen weitgehend überein. forever-db wird nicht genutzt (rund 18 MB, keine empfohlenen Stufenbereiche gefunden). Offen: vollständige Liste der Aktivitäts-IDs und `minLevelSuggestion`/`maxLevelSuggestion` aus dem Spiel.
+
 ## Ideen für später
 
 - Mehrere Discord-Server pro Gilde, Verlauf/Änderungen zwischen zwei Importen.

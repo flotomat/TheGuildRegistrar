@@ -132,6 +132,14 @@ Guild members only see the **public note** and the rank - the officer note is on
 - **Show and hide columns:** button *Columns* or right-click on the header. Hidden values are in the mouse-over information. The selection only applies to you, separately for the member and the officer view, and is not shared.
 - **Search in general:** only the lines that are hits themselves are shown. If an alt is a hit, its main is shown greyed out above it; the other alts stay hidden. If the main is a hit itself, it is shown normally. Several words must appear in the same line. One typo is tolerated from 4 letters on, but not in the first letter.
 
+### Role view
+
+The addon's second tab in the guild window (icons for tank, healer and melee) shows the characters **grouped by dungeon role**, to find others for a dungeon. A character with two roles is listed under both; without a role in the public note it is listed under *No dungeon role*. The column *Player* names the main, the tooltip all characters of the player. Right-click: whisper, copy the name. A click on a role folds it.
+
+- **Level:** the button switches between *± mine* (default 3, moves along with your character), *from - to*, *at least* and *All levels*; the numbers next to it can be changed.
+- **Online** is on at first.
+- The filters are saved **separately for each of your characters** and survive a restart.
+
 ### Guild settings for members
 
 Members see the same grouping as you only if their addon uses the same rules (alt ranks, *Group from*, own abbreviations, ...). Two ways, both under **Options > Share settings**:

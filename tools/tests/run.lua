@@ -174,5 +174,150 @@ for _, compact in ipairs({ false, true }) do
     end
 end
 
+-- Role view: selection ---------------------------------------------------------------------------
+print("Role view, selection")
+local RV = ns.RoleView
+local function ch(name, level, online, roles)
+    return { name = name, fullName = name .. "-", level = level, online = online, dungeonRoles = roles, guid = name }
+end
+local function row(chars, orphan)
+    return { player = { main = chars[1], chars = chars, orphan = orphan }, extras = {} }
+end
+local rows = {
+    row({ ch("Main1", 40, true, { "tank" }), ch("Alt1", 21, false, { "heal" }), ch("Alt1b", 18, true, { "tank", "melee" }) }),
+    row({ ch("Main2", 23, true, { "heal" }) }),
+    row({ ch("Main3", 24, true, {}) }),
+    row({ ch("Lost", 20, true, { "ranged" }) }, true),
+    { member = {}, extras = {} }, -- Discord member without a character
+}
+local function names(filter, own, hide)
+    local fl = RV.defaults(own)
+    for k, v in pairs(filter) do fl[k] = v end
+    local out = {}
+    local items, info = RV.build(rows, { filter = fl, ownLevel = own, ownGuid = "Main2", hideOrphans = hide })
+    for _, it in ipairs(items) do
+        out[#out + 1] = it.kind == "section" and ("[" .. it.role .. it.count .. "]") or it.char.name
+    end
+    return table.concat(out, " "), info, items
+end
+eq("default: own level +-3, online", (names({}, 20)), "[tank1] Alt1b [heal1] Main2 [melee1] Alt1b [ranged1] Lost [none0]")
+eq("also offline", (names({ online = false }, 20)), "[tank1] Alt1b [heal2] Main2 Alt1 [melee1] Alt1b [ranged1] Lost [none0]")
+eq("own distance", (names({ near = 4 }, 20)), "[tank1] Alt1b [heal1] Main2 [melee1] Alt1b [ranged1] Lost [none1] Main3")
+eq("moves along with the own level", (names({}, 40)), "[tank1] Main1 [heal0] [melee0] [ranged0] [none0]")
+eq("fixed range, swapped numbers", (names({ mode = "range", from = 24, to = 23 }, 40)), "[tank0] [heal1] Main2 [melee0] [ranged0] [none1] Main3")
+eq("minimum level", (names({ mode = "min", min = 24 }, 1)), "[tank1] Main1 [heal0] [melee0] [ranged0] [none1] Main3")
+eq("folded role keeps its count", (names({ folded = { tank = true } }, 20)), "[tank1] [heal1] Main2 [melee1] Alt1b [ranged1] Lost [none0]")
+eq("alts without main hidden (setting)", (names({}, 20, true)), "[tank1] Alt1b [heal1] Main2 [melee1] Alt1b [ranged0] [none0]")
+local _, info, items = names({}, 20)
+check("two roles count as one character", info.chars == 3 and info.players == 3, info.chars .. "/" .. info.players)
+check("alt names its main", items[2].main and items[2].main.name == "Main1")
+check("own character marked", items[4].own and not items[2].own)
+check("unknown main stays unknown", items[8].char.name == "Lost" and items[8].main == nil)
+
+-- Role view: guild window ------------------------------------------------------------------------
+print("Role view, guild window")
+local cf = stub.new("Frame", "CommunitiesFrame", UIParent)
+cf:SetSize(900, 600)
+for _, k in ipairs({ "ChatTab", "RosterTab", "GuildBenefitsTab", "GuildInfoTab" }) do
+    cf[k] = stub.new("Button", nil, cf)
+    cf[k]:SetSize(36, 36)
+end
+_G.TheGuildRegistrarFrame:Hide()
+ns.Engine.Run()
+stub.pump()
+ns.GuildTab.Hook()
+local tab, _, rolesTab = ns.GuildTab._frames()
+check("no error while hooking", ns.GuildTab.lastError == nil, ns.GuildTab.lastError)
+check("both tabs shown", tab and rolesTab and tab:IsShown() and rolesTab:IsShown())
+tab._scripts.OnClick(tab)
+local _, panel = ns.GuildTab._frames()
+check("first tab: member list", ns.GuildTab._lent() and panel.columnsButton:IsShown() and not panel.roles)
+rolesTab._scripts.OnClick(rolesTab)
+local rf = panel.roles
+check("second tab: role view, list returned", rf and rf:IsShown() and not ns.GuildTab._lent() and not panel.busy:IsShown())
+check("tabs show the active view", rolesTab:GetChecked() and not tab:GetChecked() and not panel.columnsButton:IsShown())
+ns.GuildTab.Update()
+check("polling keeps the role view", rf:IsShown() and not ns.GuildTab._lent())
+rf:SetSize(640, 500)
+rf.list:SetSize(640, 440)
+local fl = ns.RolesView.Filter()
+eq("default filter", fl.mode .. fl.near .. tostring(fl.online), "near3true")
+fl.mode = "all"
+rf.Update()
+check("list is filled", #rf.items > 8, #rf.items)
+local alt
+for _, r in ipairs(rf.list.rows) do
+    if r:IsShown() and r.item.kind == "char" and r.item.main and r.item.main ~= r.item.char then
+        alt = alt or r
+    end
+end
+check("alt row found", alt)
+if alt then
+    eq("player column names the main", plain(alt.cols.player:GetText()), alt.item.main.name)
+    alt._scripts.OnEnter(alt)
+    check("tooltip lists the player", table.concat(stub.tooltip, "\n"):find("Spieler: " .. alt.item.main.name, 1, true))
+    local menu
+    local open = ns.Menu.Open
+    ns.Menu.Open = function(it) menu = it end
+    alt._scripts.OnClick(alt, "RightButton")
+    ns.Menu.Open = open
+    stub.tells = {}
+    local realm = alt.item.char.realm
+    alt.item.char.realm = ""
+    menu[2].func()
+    alt.item.char.realm = realm
+    eq("whisper from the role view", stub.tells[1], alt.item.char.name)
+end
+-- number fields
+fl.mode = "range"
+rf.Update()
+check("two fields for a range", rf.boxes[1]:IsShown() and rf.boxes[2]:IsShown())
+local function typeIn(i, text)
+    rf.boxes[i]._text = text
+    rf.boxes[i]._scripts.OnTextChanged(rf.boxes[i], true)
+end
+typeIn(1, "30")
+typeIn(2, "60")
+check("typed range is used", fl.from == 30 and fl.to == 60)
+typeIn(1, "")
+check("empty field changes nothing", fl.from == 30)
+local fits = true
+for _, it in ipairs(rf.items) do
+    fits = fits and (it.kind ~= "char" or (it.char.level >= 30 and it.char.level <= 60))
+end
+check("only levels of the range listed", fits and #rf.items > 5)
+local head = rf.list.rows[1]
+head._scripts.OnClick(head, "LeftButton")
+check("click folds a role", fl.folded.tank == true and rf.items[2].kind == "section")
+-- saved per character of the player
+stub.guid, stub.level = "Player-2", 50
+rf.Update()
+local fl2 = ns.RolesView.Filter()
+check("other character: own filters", fl2 ~= fl and fl2.mode == "near" and fl2.min == 50 and not fl2.folded.tank)
+stub.guid, stub.level = "Player-1", 20
+ns.DB.Init() -- like /reload: only the saved variables remain
+local fl3 = ns.RolesView.Filter()
+check("first character: filters still known", fl3.mode == "range" and fl3.from == 30 and fl3.folded.tank)
+eq("view remembered", ns.db.ui.guildTabView, "roles")
+rf.resetButton._scripts.OnClick(rf.resetButton)
+check("reset", ns.RolesView.Filter().mode == "near")
+local okWidth = true
+for w = 300, 1200, 50 do
+    okWidth = okWidth and ns.RolesView._layout(w).total <= math.max(w, 360)
+end
+check("columns fit at every window width", okWidth)
+-- back, and Blizzard's tab
+tab._scripts.OnClick(tab)
+check("back to the member list", ns.GuildTab._lent() and not rf:IsShown() and panel.columnsButton:IsShown())
+rolesTab._scripts.OnClick(rolesTab)
+cf.RosterTab._scripts.OnClick(cf.RosterTab)
+check("Blizzard's tab hides the panel", not panel:IsShown() and not rolesTab:GetChecked())
+ns.GuildTab.Activate()
+check("reopens with the last view", rf:IsShown() and rolesTab:GetChecked())
+ns.UI.Show("results")
+stub.pump()
+check("officer view next to the role view", ns.UI.IsShown() and rf:IsShown() and not panel.busy:IsShown())
+check("no error in the guild window", ns.GuildTab.lastError == nil, ns.GuildTab.lastError)
+
 print(string.format("%d checks, %d failed", count, failed))
 os.exit(failed == 0 and 0 or 1)

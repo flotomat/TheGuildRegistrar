@@ -142,6 +142,10 @@ GetGuildRosterLastOnline = function() return 0, 0, 2, 0 end
 GuildControlGetNumRanks = function() return 0 end
 C_GuildInfo = { GuildRoster = NOOP, CanViewOfficerNote = function() return true end }
 
+stub.level, stub.guid = 20, "Player-1"
+UnitLevel = function() return stub.level end
+UnitGUID = function() return stub.guid end
+
 -- Run all pending timers (and OnUpdate scripts) until nothing is left to do.
 function stub.pump()
     for _ = 1, 400 do

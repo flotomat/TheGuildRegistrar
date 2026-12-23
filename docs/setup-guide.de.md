@@ -132,6 +132,14 @@ Gildenmitglieder sehen nur die **öffentliche Notiz** und den Rang - die Offizie
 - **Spalten ein- und ausblenden:** Knopf *Spalten* oder Rechtsklick auf die Kopfzeile. Ausgeblendete Werte stehen im Mouseover. Die Auswahl gilt nur für dich, getrennt für Mitglieder- und Offiziersansicht, und wird nicht geteilt.
 - **Suche allgemein:** Gezeigt werden nur die Zeilen, die selbst ein Treffer sind. Ist ein Twink ein Treffer, steht sein Main ausgegraut darüber; die übrigen Twinks bleiben ausgeblendet. Ist der Main selbst ein Treffer, erscheint er normal. Mehrere Wörter müssen in derselben Zeile vorkommen. Ein Tippfehler wird ab 4 Buchstaben toleriert, aber nicht im ersten Buchstaben.
 
+### Rollenansicht
+
+Der zweite Reiter des Addons im Gildenfenster (Symbole für Tank, Heiler und Nahkampf) zeigt die Charaktere **nach Dungeonrollen gruppiert**, um Mitspieler für einen Dungeon zu finden. Wer zwei Rollen hat, steht unter beiden; ohne Rolle in der öffentlichen Notiz steht ein Charakter unter *Keine Dungeonrolle*. Die Spalte *Spieler* nennt den Main, der Tooltip alle Charaktere des Spielers. Rechtsklick: anflüstern, Namen kopieren. Ein Klick auf eine Rolle klappt sie ein.
+
+- **Stufe:** Der Knopf wechselt zwischen *± zu meiner* (Standard 3, wächst mit deinem Charakter mit), *von - bis*, *mindestens* und *Alle Stufen*; die Zahlen daneben sind frei wählbar.
+- **Online** ist anfangs an.
+- Die Filter werden **für jeden deiner Charaktere getrennt** gespeichert und bleiben nach einem Neustart erhalten.
+
 ### Gildeneinstellungen für Mitglieder
 
 Mitglieder sehen nur dann dieselbe Gruppierung wie ihr, wenn ihr Addon dieselben Regeln nutzt (Twink-Ränge, *Gruppieren ab*, eigene Abkürzungen, ...). Zwei Wege, beide unter **Einstellungen > Einstellungen teilen**:
