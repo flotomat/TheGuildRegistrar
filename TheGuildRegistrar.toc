@@ -35,6 +35,7 @@ Matching\Advice.lua
 Matching\DungeonRoles.lua
 Matching\Professions.lua
 Matching\RoleView.lua
+Matching\GroupFinder.lua
 Core\Defaults.lua
 Core\Demo.lua
 
@@ -47,6 +48,7 @@ Data\PendingNotes.lua
 Data\GuildInfo.lua
 Data\OnlineConflicts.lua
 Data\RankChange.lua
+Data\Dungeons.lua
 Core\Engine.lua
 
 # User interface

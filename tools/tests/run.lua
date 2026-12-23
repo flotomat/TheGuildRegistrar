@@ -174,6 +174,36 @@ for _, compact in ipairs({ false, true }) do
     end
 end
 
+-- Default role of the class ----------------------------------------------------------------------
+print("Default role of the class")
+local settings = ns.Util.fillDefaults({}, ns.DEFAULT_SETTINGS)
+local function evalRole(class, note, manual, officerNote)
+    local c = { name = "X", fullName = "X-", classFile = class, note = note, officerNote = officerNote }
+    local r = { player = { main = c, chars = { c } }, extras = {} }
+    ns.DungeonRoles.Evaluate({ r }, { settings = settings, manual = { ["X-"] = manual } })
+    return table.concat(c.dungeonRoles, "+") .. " " .. tostring(c.dungeonRoleSource), c, r
+end
+for class, want in pairs({ ROGUE = "melee class", MAGE = "ranged class", WARLOCK = "ranged class", HUNTER = "ranged class",
+    WARRIOR = " nil", PALADIN = " nil", PRIEST = " nil", DRUID = " nil", SHAMAN = " nil" }) do
+    eq(class .. " without a role", (evalRole(class, "")), want)
+end
+eq("hunter: note wins", (evalRole("HUNTER", "Melee")), "melee public")
+eq("hunter: both roles from the note", (evalRole("HUNTER", "Melee/Ranged")), "melee+ranged public")
+eq("hunter: officer note wins", (evalRole("HUNTER", "", nil, "Melee")), "melee officer")
+eq("hunter: set manually", (evalRole("HUNTER", "", { "melee" })), "melee manual")
+eq("manually no role stays none", (evalRole("MAGE", "", {})), " manual")
+local text, hc = evalRole("HUNTER", "DD")
+check("hunter with 'DD': ranged, no hint", text == "ranged public" and #hc.dungeonAdvice == 0, text)
+text, hc = evalRole("DRUID", "DD")
+check("druid with 'DD': still a hint", text == " nil" and #hc.dungeonAdvice == 1, text)
+text, hc = evalRole("ROGUE", "Tank")
+check("role the class cannot take: default and hint", text == "melee class" and #hc.dungeonAdvice == 1, text)
+local _, mc, mr = evalRole("MAGE", "")
+local values, needed = ns.Advice.templateValues(mr, mc, settings)
+check("default is not written into notes", values.roles == "" and #needed.roles == 0)
+_, mc, mr = evalRole("MAGE", "Ranged")
+check("named role is", ns.Advice.templateValues(mr, mc, settings).roles ~= "")
+
 -- Role view: selection ---------------------------------------------------------------------------
 print("Role view, selection")
 local RV = ns.RoleView
@@ -213,6 +243,160 @@ check("two roles count as one character", info.chars == 3 and info.players == 3,
 check("alt names its main", items[2].main and items[2].main.name == "Main1")
 check("own character marked", items[4].own and not items[2].own)
 check("unknown main stays unknown", items[8].char.name == "Lost" and items[8].main == nil)
+
+-- Group suggestions: dungeons and groups ----------------------------------------------------------
+print("Group suggestions, dungeons")
+local function dungeonById(id)
+    for _, d in ipairs(ns.Dungeons.Available()) do
+        if d.id == id then
+            return d
+        end
+    end
+end
+eq("nothing reported by the game: all dungeons", #ns.Dungeons.Available(), 35)
+eq("fallback name", dungeonById(799).name, "Deadmines")
+stub.activities = { 799, 800, 99999 }
+stub.activityInfo = {
+    [799] = { fullName = "Die Todesminen", minLevelSuggestion = 0, maxLevelSuggestion = 0 },
+    [800] = { fullName = "Burg Shadowfang", minLevelSuggestion = 21, maxLevelSuggestion = 29 },
+}
+eq("only dungeons the game offers", #ns.Dungeons.Available(), 2)
+local dm, sfk = dungeonById(799), dungeonById(800)
+check("levels of the table if the game has none", dm.min == 17 and dm.max == 26)
+check("name of the game, English name next to it", sfk.name == "Burg Shadowfang" and sfk.english == "Shadowfang Keep")
+check("levels of the game win", sfk.min == 21 and sfk.max == 29)
+stub.activities, stub.activityInfo = {}, {}
+local sane = true
+for _, d in ipairs(ns.Dungeons.Available()) do
+    sane = sane and d.min <= d.max and d.max <= 60 and ns.GroupFinder.SLOTS[d.size] ~= nil
+end
+check("levels and sizes are usable", sane)
+
+print("Group suggestions, groups")
+local FIVE = { id = 1, name = "Five", min = 17, max = 26, size = 5 }
+local TEN = { id = 2, name = "Ten", min = 17, max = 26, size = 10 }
+local HIGH = { id = 3, name = "High", min = 40, max = 50, size = 5 }
+local function suggest(list, filter, dungeons, extra)
+    local gf = RV.defaults(20)
+    gf.near = 6
+    for k, v in pairs(filter or {}) do gf[k] = v end
+    local opts = { dungeons = dungeons or { FIVE }, filter = gf, ownLevel = 20, ownGuid = "Me" }
+    for k, v in pairs(extra or {}) do opts[k] = v end
+    local result = ns.GroupFinder.suggest(list, opts)
+    for _, s in ipairs(result) do -- short access to the first group
+        s.members, s.missing, s.filled = s.groups[1].members, s.groups[1].missing, s.groups[1].filled
+    end
+    return result
+end
+local function seats(s)
+    local out = {}
+    for _, m in ipairs(s and s.members or {}) do
+        out[#out + 1] = m.slot .. ":" .. (m.entry and m.entry.char.name or "-")
+    end
+    return table.concat(out, " ")
+end
+local function listed(l)
+    local out = {}
+    for _, e in ipairs(l) do out[#out + 1] = e.char.name end
+    return table.concat(out, " ")
+end
+local me = row({ ch("Me", 20, true, { "heal" }), ch("MyTank", 20, true, { "tank" }) })
+local T, D1, D2, D3, D4 = row({ ch("T", 20, true, { "tank" }) }), row({ ch("D1", 20, true, { "melee" }) }),
+    row({ ch("D2", 21, true, { "ranged" }) }), row({ ch("D3", 22, true, { "melee" }) }), row({ ch("D4", 24, true, { "ranged" }) })
+local s = suggest({ me, T, D1, D2, D3, D4 })[1]
+eq("full group, nearest level first", seats(s), "tank:T heal:Me dd:D1 dd:D2 dd:D3")
+eq("nothing missing", #s.missing, 0)
+eq("others for the slot", listed(s.members[3].alternatives), "D4")
+s = suggest({ me, D1, D2, D3 })[1]
+eq("own alt never joins the own character", seats(s), "tank:- heal:Me dd:D1 dd:D2 dd:D3")
+eq("the missing role is named", table.concat(s.missing, " "), "tank")
+s = suggest({ me, row({ ch("A", 20, true, { "tank" }), ch("B", 20, true, { "melee" }) }), D1 })[1]
+eq("one character per player", seats(s), "tank:A heal:Me dd:D1 dd:- dd:-")
+local flex, onlyTank = row({ ch("Flex", 20, true, { "tank", "melee" }) }), row({ ch("Tanky", 23, true, { "tank" }) })
+s = suggest({ me, flex, onlyTank, D1, D2 })[1]
+eq("two roles: moves so that all fit", seats(s), "tank:Tanky heal:Me dd:Flex dd:D2 dd:D1")
+s = suggest({ me, flex, row({ ch("OffTank", 20, false, { "tank" }) }), D1, D2, D3 }, { online = false })[1]
+eq("nobody online is replaced by somebody offline", seats(s), "tank:Flex heal:Me dd:D1 dd:D2 dd:D3")
+local off = row({ ch("OffT", 20, false, { "tank" }) })
+s = suggest({ me, off, D1, D2, D3 })[1]
+check("offline: not in the group, but named", s.members[1].entry == nil and listed(s.members[1].offline) == "OffT")
+s = suggest({ me, off, D1, D2, D3 }, { online = false })[1]
+eq("online switched off: part of the group", seats(s), "tank:OffT heal:Me dd:D1 dd:D2 dd:D3")
+s = suggest({ me, T, row({ ch("Old", 40, true, { "melee" }) }) })[1]
+eq("levels outside are left out", seats(s), "tank:T heal:Me dd:- dd:- dd:-")
+-- own role
+local dual = row({ ch("Me", 20, true, { "tank", "heal" }) })
+s = suggest({ dual, T, D1 })[1]
+eq("own two roles: the fuller group", seats(s), "tank:T heal:Me dd:D1 dd:- dd:-")
+s = suggest({ me, T }, { myRole = "dd" })[1]
+eq("own role chosen", seats(s), "tank:T heal:- dd:Me dd:- dd:-")
+s = suggest({ row({ ch("Me", 20, true, {}) }), T })[1]
+eq("no role in the own note: damage", seats(s), "tank:T heal:- dd:Me dd:- dd:-")
+s = suggest({ T }, nil, nil, { ownChar = ch("Guest", 20, true, {}) })[1]
+eq("own character not in the roster", seats(s), "tank:T heal:- dd:Guest dd:- dd:-")
+-- class without a role in the note
+local mage, priest = ch("Mage", 20, true, {}), ch("Priest", 20, true, {})
+mage.classFile, priest.classFile = "MAGE", "PRIEST"
+mage.dungeonRoles, priest.dungeonRoles = nil, nil
+ns.DungeonRoles.ApplyDefault(mage)
+ns.DungeonRoles.ApplyDefault(priest)
+s = suggest({ me, row({ mage }), row({ priest }) })[1]
+eq("without a role: only classes with a default", seats(s), "tank:- heal:Me dd:Mage dd:- dd:-")
+check("marked as derived", s.members[3].entry.derived and s.members[3].entry.ddKind == "ranged")
+-- dungeons
+eq("with me: only dungeons for the own level", #suggest({ me, T }, nil, { FIVE, HIGH }), 1)
+s = suggest({ me, T, D1, D2, D3, D4 }, nil, { TEN, FIVE })
+eq("fewest open slots first", s[1].dungeon.name .. " " .. s[2].dungeon.name, "Five Ten")
+eq("ten players: 2 tanks, 2 healers, 6 damage", seats(s[2]), "tank:T tank:- heal:Me heal:- dd:D1 dd:D2 dd:D3 dd:D4 dd:- dd:-")
+-- without me
+local high = { row({ ch("H1", 45, true, { "tank" }) }), row({ ch("H2", 44, true, { "heal" }) }) }
+s = suggest(high, { withMe = false, mode = "all" }, { FIVE, HIGH })
+check("without me: other levels", #s == 1 and s[1].dungeon.name == "High" and s[1].filled == 2)
+eq("one character alone is no group", #suggest({ high[1] }, { withMe = false, mode = "all" }, { HIGH }), 0)
+s = suggest({ me, T }, { withMe = false })[1]
+check("without me: own characters may take part once", s.filled == 2 and seats(s):find("Me", 1, true))
+s = suggest({ me, row({ ch("Lost", 20, true, { "tank" }) }, true) }, nil, nil, { hideOrphans = true })[1]
+eq("alts without main hidden (setting)", s.filled, 1)
+eq("no roster yet", #suggest(nil), 0)
+-- several groups
+local function crowd(tanks, heals, dds, flex)
+    local list = {}
+    for _, k in ipairs({ { "T", tanks, { "tank" } }, { "H", heals, { "heal" } }, { "D", dds, { "melee" } }, { "F", flex or 0, { "melee", "tank" } } }) do
+        for i = 1, k[2] do
+            list[#list + 1] = row({ ch(k[1] .. i, 20, true, k[3]), ch(k[1] .. i .. "alt", 21, true, k[3]) })
+        end
+    end
+    return list
+end
+local GUILD = { withMe = false }
+local function shape(x)
+    local out = {}
+    for _, g in ipairs(x.groups) do out[#out + 1] = g.filled .. (#g.missing > 0 and ("-" .. table.concat(g.missing, "-")) or "") end
+    return table.concat(out, " ")
+end
+s = suggest(crowd(2, 2, 6), GUILD)[1]
+eq("players for two groups: two full groups", shape(s) .. " / " .. s.complete, "5 5 / 2")
+local seen, twice = {}, false
+for _, g in ipairs(s.groups) do
+    for _, m in ipairs(g.members) do
+        twice = twice or seen[m.entry.row]
+        seen[m.entry.row] = true
+    end
+end
+check("nobody in two groups", not twice)
+eq("for me: still one group", #suggest({ me, unpack(crowd(2, 2, 6)) })[1].groups, 1)
+eq("second group with a gap", shape(suggest(crowd(1, 2, 6), GUILD)[1]), "5 4-tank")
+eq("two roles make the second group complete", shape(suggest(crowd(1, 2, 6, 1), GUILD)[1]), "5 5")
+eq("too few for a second group", shape(suggest(crowd(2, 1, 4), GUILD)[1]), "5")
+eq("damage alone makes no further group", shape(suggest(crowd(1, 1, 12), GUILD)[1]), "5")
+eq("others are those in no group", listed(suggest(crowd(1, 1, 5), GUILD)[1].members[3].alternatives), "D4alt D5alt")
+eq("limit of groups", #suggest(crowd(12, 12, 36), GUILD)[1].groups, ns.GroupFinder.MAX_GROUPS)
+s = suggest(crowd(2, 2, 6), GUILD, { TEN, FIVE })
+eq("more full groups first", s[1].dungeon.name .. s[1].complete .. s[2].dungeon.name .. s[2].complete, "Five2Ten1")
+local t0 = os.clock()
+local all = suggest(crowd(100, 100, 300, 100), { withMe = false, mode = "all" }, ns.Dungeons.Available())
+check("600 players: fast enough", os.clock() - t0 < 1, os.clock() - t0)
+print(string.format("        (%.0f ms for %d dungeons)", (os.clock() - t0) * 1000, #all))
 
 -- Role view: guild window ------------------------------------------------------------------------
 print("Role view, guild window")
@@ -306,6 +490,123 @@ for w = 300, 1200, 50 do
     okWidth = okWidth and ns.RolesView._layout(w).total <= math.max(w, 360)
 end
 check("columns fit at every window width", okWidth)
+-- Group suggestions: guild window ----------------------------------------------------------------
+print("Group suggestions, guild window")
+local function shownRow(kind, test)
+    for _, r in ipairs(rf.list.rows) do
+        if r:IsShown() and r.item and r.item.kind == kind and (not test or test(r.item)) then
+            return r
+        end
+    end
+end
+local function countKind(kind)
+    local n = 0
+    for _, it in ipairs(rf.items) do
+        n = n + (it.kind == kind and 1 or 0)
+    end
+    return n
+end
+rf:SetSize(640, 500)
+rf.Update()
+check("role list at first", not rf.forCycle:IsShown() and not rf.roleCycle:IsShown() and countKind("section") == 5)
+eq("button offers the suggestions", rf.viewButton:GetText(), ns.L.GROUPS_TITLE)
+rf.viewButton._scripts.OnClick(rf.viewButton)
+local gfl = ns.RolesView.Filter()
+eq("button switches", gfl.view, "groups")
+check("controls and list", rf.forCycle:IsShown() and rf.roleCycle:IsShown() and countKind("section") == 0 and countKind("dungeon") > 1)
+eq("only the first dungeon is open", countKind("char") + countKind("open"), rf.items[1].suggestion.size)
+local mine = shownRow("char", function(it) return it.own end)
+check("own character is in the group", mine and plain(mine.cols.char:GetText()):find("Ich", 1, true))
+mine._scripts.OnEnter(mine)
+local gap = shownRow("open")
+if gap then
+    gap._scripts.OnEnter(gap)
+    gap._scripts.OnClick(gap, "RightButton")
+end
+local dungeonRow = shownRow("dungeon")
+dungeonRow._scripts.OnEnter(dungeonRow)
+check("tooltip of a dungeon", table.concat(stub.tooltip, "\n"):find("Empfohlen für Stufe", 1, true))
+check("same name: no English line", not table.concat(stub.tooltip, "\n"):find("Englisch:", 1, true))
+local shown = dungeonRow.item.suggestion.dungeon
+stub.activityInfo = { [shown.id] = { fullName = "Name im Spiel" } }
+rf.Update()
+dungeonRow = shownRow("dungeon")
+dungeonRow._scripts.OnEnter(dungeonRow)
+check("list: name of the game", dungeonRow.section:GetText():find("Name im Spiel", 1, true))
+check("tooltip: English name", table.concat(stub.tooltip, "\n"):find("Englisch: " .. shown.english, 1, true))
+stub.activityInfo = {}
+rf.Update()
+dungeonRow = shownRow("dungeon")
+dungeonRow._scripts.OnClick(dungeonRow, "LeftButton")
+eq("click folds the group", countKind("char") + countKind("open"), 0)
+dungeonRow._scripts.OnClick(shownRow("dungeon"), "LeftButton")
+check("click unfolds it", countKind("char") > 0)
+eq("for me at first", rf.forCycle:GetText(), ns.L.GROUPS_FOR_ME)
+eq("for me: no group headings", countKind("group"), 0)
+rf.forCycle._scripts.OnClick(rf.forCycle)
+eq("button switches to several groups", rf.forCycle:GetText(), ns.L.GROUPS_FOR_GUILD)
+gfl.mode, gfl.online = "all", false
+rf.Update()
+-- the demo guild has few players of one level: use a crowd
+local demo = ns.state.memberResults.rows
+ns.state.memberResults.rows = crowd(2, 2, 6)
+rf.Update()
+eq("two group headings", countKind("group"), 2)
+local g1, g2 = shownRow("group", function(it) return it.group == 1 end), shownRow("group", function(it) return it.group == 2 end)
+check("headings are numbered", g1.section:GetText():find("Gruppe 1", 1, true) and g2.section:GetText():find("Gruppe 2", 1, true))
+check("groups differ in colour", g1.bg._color ~= g2.bg._color)
+local same = true
+for _, r in ipairs(rf.list.rows) do
+    if r:IsShown() and r.item.kind == "char" then
+        same = same and r.bg._color == (r.item.group == 1 and g1 or g2).bg._color
+    end
+end
+check("members have the colour of their group", same)
+g2._scripts.OnEnter(g2)
+check("tooltip of a group", table.concat(stub.tooltip, "\n"):find("5/5", 1, true))
+shownRow("dungeon")._scripts.OnEnter(shownRow("dungeon"))
+check("dungeon counts its groups", shownRow("dungeon").section:GetText():find("2 Gruppen, 2 vollständig", 1, true))
+ns.state.memberResults.rows = crowd(1, 1, 3)
+rf.Update()
+check("one group: no heading, no colour", countKind("group") == 0 and shownRow("char").bg._color == "1 1 1")
+ns.state.memberResults.rows = demo
+rf.Update()
+check("without me: role button hidden", gfl.withMe == false and not rf.roleCycle:IsShown() and countKind("dungeon") > 3)
+local one = shownRow("char", function(it) return not it.own end)
+check("group row names the player", one and one.cols.player:GetText() ~= "")
+local menu
+local open = ns.Menu.Open
+ns.Menu.Open = function(it) menu = it end
+one._scripts.OnClick(one, "RightButton")
+ns.Menu.Open = open
+one.item.char.realm, stub.tells = "", {}
+menu[2].func()
+eq("whisper from a group", stub.tells[1], one.item.char.name)
+gfl.myRole = "tank"
+ns.DB.Init()
+local again = ns.RolesView.Filter()
+check("saved per character", again.view == "groups" and again.withMe == false and again.myRole == "tank")
+stub.guid = "Player-2"
+check("other character: own choice", ns.RolesView.Filter().view == "roles" and ns.RolesView.Filter().withMe)
+stub.guid = "Player-1"
+rf.resetButton._scripts.OnClick(rf.resetButton)
+local reset = ns.RolesView.Filter()
+check("reset keeps the view", reset.view == "groups" and reset.withMe and reset.myRole == "auto" and reset.online)
+stub.level = 5
+rf.Update()
+check("no dungeon for the own level", #rf.items == 0 and rf.empty:GetText() == ns.L.GROUPS_EMPTY_ME)
+stub.level = 20
+for _, t in ipairs({ { 640, 1 }, { 520, 1 }, { 500, 2 } }) do
+    rf:SetSize(t[1], 500)
+    rf.Update()
+    eq("lines of controls, groups, width " .. t[1], rf.lines, t[2])
+end
+rf.viewButton._scripts.OnClick(rf.viewButton)
+eq("lines of controls, roles, narrow", rf.lines, 1)
+rf:SetSize(640, 500)
+rf.Update()
+check("back to the role list", rf.lines == 0 and countKind("section") == 5 and countKind("dungeon") == 0)
+
 -- back, and Blizzard's tab
 tab._scripts.OnClick(tab)
 check("back to the member list", ns.GuildTab._lent() and not rf:IsShown() and panel.columnsButton:IsShown())

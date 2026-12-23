@@ -96,7 +96,7 @@ Der Tab **Einstellungen** hat vier Unterreiter:
   2. **Discord-Rollen** wie *Tank* oder *Heiler* - nur wenn das Discord-Mitglied genau einen Charakter hat, sonst ein Hinweis,
   3. **Offiziersnotiz**, 4. **öffentliche Notiz**, z. B. `DC: Jens, Tank` oder `Heiler/Tank`.
 
-  Ein allgemeines „DD“/„DPS“ wird über die Klasse aufgelöst, wenn sie nur eine Art DD hat (z. B. Schurke → Nahkampf, Magier → Fernkampf); bei Jäger, Druide und Schamane gibt es einen Hinweis. Spezialisierungen werden nicht ausgewertet. Widersprüche zwischen Quellen und Rollen, die die Klasse nicht hat, erscheinen als Hinweis. Manuelle Dungeonrollen werden mit *Abgleich teilen* weitergegeben und bleiben beim Löschen der Discord-Daten erhalten (außer *Auch manuelle Dungeonrollen löschen* ist angehakt).
+  Ein allgemeines „DD“/„DPS“ wird über die Klasse aufgelöst, wenn sie nur eine Art DD hat (z. B. Schurke → Nahkampf, Magier → Fernkampf); beim Jäger gilt es als Fernkampf, bei Druide und Schamane gibt es einen Hinweis. **Ohne jede Angabe** gilt ein Standard der Klasse: Schurke → Nahkampf, Magier, Hexenmeister und Jäger → Fernkampf (im Tooltip *Standard der Klasse*). Jede Rolle in einer Quelle geht vor, z. B. `Melee` in der Notiz eines Jägers. In vorgeschlagene Notizen und die Notiz-Prüfung geht der Standard nicht ein. Spezialisierungen werden nicht ausgewertet. Widersprüche zwischen Quellen und Rollen, die die Klasse nicht hat, erscheinen als Hinweis. Manuelle Dungeonrollen werden mit *Abgleich teilen* weitergegeben und bleiben beim Löschen der Discord-Daten erhalten (außer *Auch manuelle Dungeonrollen löschen* ist angehakt).
 - **Löschschutz**: Bevor eine Aktion manuelle Arbeit entfernt oder überschreibt, zeigt ein Warnfenster, was verloren geht (z. B. *Feste Zuweisungen: 3*, *Ignorierte Charaktere: 1*, *Geänderte Einstellungen*), mit nur zwei Knöpfen: Abbrechen und z. B. Löschen. Das gilt für Löschen der importierten Daten, Zurücksetzen (Discord-Mitglied, Twink/Main, Einstellungen), Bestätigung aufheben, Verbindung lösen, Ersetzen einer festen Zuweisung durch ein anderes Discord-Mitglied und das Übernehmen eines geteilten Codes, der eigene Entscheidungen überschreibt.
 - **Abgleich teilen** (Reiter Abgleichsdaten oder Mitgliederliste) erzeugt einen Code mit deiner Abgleichs-Arbeit: manuelle Entscheidungen, manuell gesetzte Dungeonrollen und Berufe sowie vorbereitete öffentliche Notizen und Offiziersnotizen. Gib ihn anderen Offizieren, z. B. als Textdatei in Discord; sie fügen ihn in ihrem Reiter **Abgleichsdaten** ein und bestätigen. Geteilte Einträge ersetzen ihre eigenen Einträge für dieselben Charaktere; vorbereitete Notizen, die die Gildenliste schon zeigt, werden sofort abgehakt. Der Code enthält Discord-Namen, Zuweisungen und Offiziersnotizen - gib ihn nur an Personen weiter, die sie sehen dürfen.
 - **Einstellungen teilen** (Einstellungen > Einstellungen teilen) gibt deine Einstellungen an die ganze Gilde weiter - siehe *Gildeneinstellungen für Mitglieder* in Abschnitt 7.
@@ -134,11 +134,24 @@ Gildenmitglieder sehen nur die **öffentliche Notiz** und den Rang - die Offizie
 
 ### Rollenansicht
 
-Der zweite Reiter des Addons im Gildenfenster (Symbole für Tank, Heiler und Nahkampf) zeigt die Charaktere **nach Dungeonrollen gruppiert**, um Mitspieler für einen Dungeon zu finden. Wer zwei Rollen hat, steht unter beiden; ohne Rolle in der öffentlichen Notiz steht ein Charakter unter *Keine Dungeonrolle*. Die Spalte *Spieler* nennt den Main, der Tooltip alle Charaktere des Spielers. Rechtsklick: anflüstern, Namen kopieren. Ein Klick auf eine Rolle klappt sie ein.
+Der zweite Reiter des Addons im Gildenfenster (Symbole für Tank, Heiler und Nahkampf) zeigt die Charaktere **nach Dungeonrollen gruppiert**, um Mitspieler für einen Dungeon zu finden. Wer zwei Rollen hat, steht unter beiden; ohne Rolle in der öffentlichen Notiz gilt der Standard der Klasse (Schurke Nahkampf, Magier, Hexenmeister und Jäger Fernkampf), alle anderen stehen unter *Keine Dungeonrolle*. Die Spalte *Spieler* nennt den Main, der Tooltip alle Charaktere des Spielers. Rechtsklick: anflüstern, Namen kopieren. Ein Klick auf eine Rolle klappt sie ein.
 
 - **Stufe:** Der Knopf wechselt zwischen *± zu meiner* (Standard 3, wächst mit deinem Charakter mit), *von - bis*, *mindestens* und *Alle Stufen*; die Zahlen daneben sind frei wählbar.
 - **Online** ist anfangs an.
 - Die Filter werden **für jeden deiner Charaktere getrennt** gespeichert und bleiben nach einem Neustart erhalten.
+
+### Gruppenvorschläge
+
+**Gruppenvorschläge** oben rechts in der Rollenansicht wechselt zu einer Liste von Dungeons, jeweils mit einer möglichen Gruppe aus der Gilde; **Nach Rollen** führt zurück. Oben stehen die Gruppen mit den wenigsten offenen Plätzen, danach die Dungeons, deren Stufen am besten passen. Ein Klick auf einen Dungeon klappt die Gruppe ein oder aus.
+
+- **Wer vorgeschlagen wird:** Charaktere, die zum Stufenfilter und zu *Online* passen und im empfohlenen Stufenbereich des Dungeons liegen. Jeder Spieler ist nur mit einem Charakter dabei. Eine Gruppe besteht aus 1 Tank, 1 Heiler und 3 Schadensklassen, bei zehn Spielern (Obere Blackrockspitze) aus 2, 2 und 6.
+- **Für mich** (anfangs): Dungeons für die Stufe deines Charakters, und er ist in jeder Gruppe dabei. Je Dungeon eine Gruppe.
+- **Mehrere Gruppen** (ein Klick auf den Knopf wechselt): Gruppen aus allen Charakteren, die zu den Filtern passen, je Dungeon so viele, wie gleichzeitig möglich sind (höchstens 8). Sie heißen *Gruppe 1*, *Gruppe 2*, ... und haben je eine eigene Hintergrundfarbe; niemand ist in zwei Gruppen desselben Dungeons. Eine weitere Gruppe erscheint, sobald sie mindestens halb voll ist und einen Tank oder Heiler hat. Die Dungeons sind Alternativen: Derselbe Spieler kann in mehreren vorgeschlagen werden. Für andere Stufen stellst du auch den Stufenfilter um.
+- **Meine Rolle:** *Notiz* nimmt die Rolle aus deiner öffentlichen Notiz - bei zwei Rollen die, mit der die Gruppe voller wird, ohne Angabe Schaden. Oder du wählst selbst.
+- **Fehlende Rollen** stehen in der Gruppe, zusammen mit passenden Charakteren, die offline sind. Der Tooltip eines Charakters nennt, wer den Platz sonst noch übernehmen könnte. Rechtsklick: anflüstern, Namen kopieren.
+- **Die Rollen kommen aus den öffentlichen Notizen.** Ohne Rolle werden nur Schurken, Magier, Hexenmeister und Jäger vorgeschlagen, mit dem Standard ihrer Klasse (Schaden). Je mehr Mitglieder ihre Rolle eintragen, desto besser die Vorschläge.
+
+Die Dungeons heißen wie in der Gruppensuche des Spiels; der Tooltip nennt den englischen Namen. Die empfohlenen Stufen sind die der Gruppensuche des Spiels. Das Addon schlägt nur vor: Es lädt niemanden ein und trägt keine Gruppe ein. Ob jemand Zeit hat oder den Dungeon betreten kann (Quests, Schlüssel), weiß es nicht. Auch diese Auswahl wird je Charakter gespeichert.
 
 ### Gildeneinstellungen für Mitglieder
 

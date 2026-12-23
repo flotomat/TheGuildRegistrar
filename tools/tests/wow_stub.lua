@@ -72,6 +72,7 @@ function methods:GetCenter() return 0, 0 end
 function methods:GetEffectiveScale() return 1 end
 function methods:GetScale() return 1 end
 function methods:GetAlpha() return self._alpha or 1 end
+function methods:SetColorTexture(...) self._color = table.concat({ ... }, " ", 1, 3) end
 function methods:SetAlpha(a) self._alpha = a end
 function methods:GetFrameLevel() return 1 end
 function methods:GetFrameStrata() return "MEDIUM" end
@@ -145,6 +146,13 @@ C_GuildInfo = { GuildRoster = NOOP, CanViewOfficerNote = function() return true 
 stub.level, stub.guid = 20, "Player-1"
 UnitLevel = function() return stub.level end
 UnitGUID = function() return stub.guid end
+stub.name, stub.class = "Ich", "PRIEST"
+UnitName = function() return stub.name end
+UnitClass = function() return stub.class, stub.class end
+-- group finder: stub.activities = { ids }, stub.activityInfo = { [id] = info }
+stub.activities, stub.activityInfo = {}, {}
+C_LFGList = { GetAvailableActivities = function() return stub.activities end,
+    GetActivityInfoTable = function(id) return stub.activityInfo[id] end }
 
 -- Run all pending timers (and OnUpdate scripts) until nothing is left to do.
 function stub.pump()

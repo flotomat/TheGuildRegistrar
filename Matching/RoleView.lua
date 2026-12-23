@@ -27,6 +27,10 @@ function RoleView.defaults(ownLevel)
         min = own,
         online = true,
         folded = {}, -- [section] = true
+        -- group suggestions (Matching/GroupFinder.lua)
+        view = "roles", -- "roles" | "groups"
+        withMe = true, -- one group with the own character; false: several groups from everybody
+        myRole = "auto", -- "auto" (from the note) | "tank" | "heal" | "dd"
     }
 end
 

@@ -96,7 +96,7 @@ The **Options** tab has four sub tabs:
   2. **Discord roles** such as *Tank* or *Healer* - only if the Discord member has exactly one character, otherwise a hint,
   3. **officer note**, 4. **public note**, e.g. `DC: Jens, Tank` or `Healer/Tank`.
 
-  A generic "DD"/"DPS" is resolved by the class if it has only one kind of DD (e.g. Rogue → melee, Mage → ranged); for Hunter, Druid and Shaman you get a hint. Specializations are not evaluated. Contradicting sources and roles the class does not have show up as hints. Manual dungeon roles are passed on with *Share matching* and are kept when the Discord data is deleted (unless *Also delete manual dungeon roles* is checked).
+  A generic "DD"/"DPS" is resolved by the class if it has only one kind of DD (e.g. Rogue → melee, Mage → ranged); for a Hunter it counts as ranged, for Druid and Shaman you get a hint. **Without any entry** a class default applies: Rogue → melee; Mage, Warlock and Hunter → ranged (*class default* in the tooltip). A role in any source takes precedence, e.g. `Melee` in the note of a hunter. Suggested notes and the note check ignore the default. Specializations are not evaluated. Contradicting sources and roles the class does not have show up as hints. Manual dungeon roles are passed on with *Share matching* and are kept when the Discord data is deleted (unless *Also delete manual dungeon roles* is checked).
 - **Delete protection**: before an action removes or overwrites manual work, a warning lists what would be lost (e.g. *Fixed assignments: 3*, *Ignored characters: 1*, *changed settings*), with only two buttons: Cancel and e.g. Delete. This covers deleting imported data, resets (Discord member, alt/main, settings), removing a confirmation, separating, replacing a fixed assignment by another Discord member and taking over a shared code that overwrites your own decisions.
 - **Share matching** (Matching data tab or Member list tab) creates a code with your matching work: manual decisions, manually set dungeon roles and professions, and prepared public and officer notes. Give it to other officers, e.g. as a text file in Discord; they paste it into their **Matching data** tab and confirm. Shared entries replace their own entries for the same characters; prepared notes the roster already shows are ticked off at once. The code contains Discord names, assignments and officer notes - only share it with people who may see them.
 - **Share settings** (Options > Share settings) passes your settings on to the whole guild - see *Guild settings for members* in section 7.
@@ -134,11 +134,24 @@ Guild members only see the **public note** and the rank - the officer note is on
 
 ### Role view
 
-The addon's second tab in the guild window (icons for tank, healer and melee) shows the characters **grouped by dungeon role**, to find others for a dungeon. A character with two roles is listed under both; without a role in the public note it is listed under *No dungeon role*. The column *Player* names the main, the tooltip all characters of the player. Right-click: whisper, copy the name. A click on a role folds it.
+The addon's second tab in the guild window (icons for tank, healer and melee) shows the characters **grouped by dungeon role**, to find others for a dungeon. A character with two roles is listed under both; without a role in the public note the class default applies (rogue melee; mage, warlock and hunter ranged), all others are listed under *No dungeon role*. The column *Player* names the main, the tooltip all characters of the player. Right-click: whisper, copy the name. A click on a role folds it.
 
 - **Level:** the button switches between *± mine* (default 3, moves along with your character), *from - to*, *at least* and *All levels*; the numbers next to it can be changed.
 - **Online** is on at first.
 - The filters are saved **separately for each of your characters** and survive a restart.
+
+### Group suggestions
+
+**Group suggestions** at the top right of the role view switches to a list of dungeons, each with a possible group from the guild; **By role** leads back. Best first: the groups with the fewest open places, then the dungeons whose levels fit best. A click on a dungeon folds or unfolds its group.
+
+- **Who is suggested:** characters that match the level filter and *Online* and are within the recommended levels of the dungeon. Every player takes part with one character only. A group has 1 tank, 1 healer and 3 damage dealers, with ten players (Upper Blackrock Spire) 2, 2 and 6.
+- **For me** (at first): dungeons for the level of your character, which is part of every group. One group per dungeon.
+- **Several groups** (click the button to switch): groups from all characters that match the filters, as many per dungeon as are possible at the same time (up to 8). They are headed *Group 1*, *Group 2*, ... and have a background colour each; nobody is in two groups of the same dungeon. A further group appears once it is at least half full and has a tank or a healer. The dungeons are alternatives: the same player can be suggested in several of them. To plan for other levels, change the level filter as well.
+- **My role:** *note* takes the role from your public note - with two roles the one that gives the fuller group, without a role damage. Or choose a role yourself.
+- **Missing roles** are named in the group, with matching characters that are offline. The tooltip of a character lists who else could take the place. Right-click: whisper, copy the name.
+- **Roles come from the public notes.** Without a role there, only rogues, mages, warlocks and hunters are suggested, with their class default (damage). The more members note their role, the better the suggestions.
+
+Dungeons are named as in the game's group finder; in other languages the tooltip also has the English name. The recommended levels are those of the game's group finder. The addon only suggests: it does not invite anybody and does not list a group. Whether somebody has time or can enter the dungeon (quests, keys) is not known to it. This selection is saved per character, too.
 
 ### Guild settings for members
 

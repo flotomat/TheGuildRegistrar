@@ -136,8 +136,13 @@ Offen / im Spiel prüfen: siehe Testliste (Test 5).
 ## Version 1.5.0: Rollenansicht (Plan vom 2026-12-23)
 
 - **Umgesetzt (Test im Spiel bestätigt 2026-12-23):** zweiter Reiter im Gildenfenster, gleiches Panel wie die Mitgliederliste (`ui.guildTabView`). Gruppiert nach Dungeonrolle aus der Mitgliederansicht (nur öffentliche Notizen), Spalte *Spieler* = Main. Stufenfilter ± eigene Stufe (Standard 3), Bereich, Mindeststufe, alle; *Online* standardmäßig an. Filter je Charakter (Nutzerentscheidung), Schlüssel `UnitGUID` in `ui.roleView`. Code: `Matching/RoleView.lua`, `UI/RolesView.lua`.
-- **Nächste Schritte:** passende Dungeons zur Stufe, danach Gruppenvorschläge (1 Tank, 1 Heiler, 3 DD; je Spieler nur ein Charakter; standardmäßig nur Online, umschaltbar).
-- **Datenquelle Dungeons:** Namen (Spielsprache) und Gruppengröße aus `C_LFGList.GetActivityInfoTable` (im Spiel bestätigt, `minLevel` ist dort 0). Stufenbereiche aus einer eigenen kleinen Tabelle; Zockify, Warcraft Tavern und PC Games stimmen weitgehend überein. forever-db wird nicht genutzt (rund 18 MB, keine empfohlenen Stufenbereiche gefunden). Offen: vollständige Liste der Aktivitäts-IDs und `minLevelSuggestion`/`maxLevelSuggestion` aus dem Spiel.
+- **Datenquelle Dungeons:** `Data/Dungeons.lua`, Aktivitäts-IDs, Gruppengröße und empfohlene Stufen aus der Client-Tabelle GroupFinderActivity (Build 1.60.2.71567, über wago.tools); Zockify, Warcraft Tavern und PC Games stimmen weitgehend überein. Zur Laufzeit gehen, falls vorhanden, `minLevelSuggestion`/`maxLevelSuggestion` aus `C_LFGList.GetActivityInfoTable` vor; ebenso der Name wie in der Gruppensuche (Nutzerentscheidung, auch wenn der deutsche Client mischt, z. B. „Burg Shadowfang“), der englische Name steht im Tooltip; `GetAvailableActivities` blendet Dungeons der anderen Fraktion aus. Ausgelassen: 1607 und 1693 (nur Season of Discovery). forever-db wird nicht genutzt (rund 18 MB, keine empfohlenen Stufenbereiche). Nach einem Inhalts-Patch die Tabelle abgleichen.
+
+## Version 1.6.0: Gruppenvorschläge (2026-12-23)
+
+- **Umgesetzt (Test im Spiel bestätigt 2026-12-23):** Knopf in der Rollenansicht wechselt zu Dungeons mit möglicher Gruppe (1/1/3, zehn Spieler 2/2/6). Je Spieler ein Charakter, standardmäßig nur Online (Nutzerentscheidung), Offline-Kandidaten werden bei fehlenden Rollen genannt. Umschaltbar *Für mich* (eine Gruppe mit dem eigenen Charakter) und *Mehrere Gruppen* (je Dungeon bis zu 8 gleichzeitig, eigene Hintergrundfarbe; weitere Gruppe ab halb voll mit Tank oder Heiler). Diese Auswahl (`withMe`) und *Meine Rolle* je Charakter in `ui.roleView`. Code: `Matching/GroupFinder.lua` (Zuordnung der Plätze, ohne WoW-API), `UI/RolesView.lua`; Tests in `tools/tests/run.lua`.
+- **Standardrolle der Klasse** (Nutzerentscheidung): ohne Angabe Schurke Nahkampf, Magier/Hexenmeister/Jäger Fernkampf (`DR.CLASS_DEFAULT`, Quelle `class`); jede Angabe geht vor, auch ein manuelles „Keine“. Gilt in allen Ansichten, nicht für Notizvorschläge und Notizprüfung.
+- **Bewusst nicht enthalten:** einladen, Gruppe eintragen, Schlüssel und Questvoraussetzungen, Raids.
 
 ## Ideen für später
 
