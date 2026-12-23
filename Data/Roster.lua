@@ -110,7 +110,7 @@ function Roster.Read()
     local list = {}
     local n = GetNumGuildMembers() or 0
     for i = 1, n do
-        local name, rankName, rankIndex, level, className, _, note, officerNote, online, _, classFile,
+        local name, rankName, rankIndex, level, className, zone, note, officerNote, online, _, classFile,
             _, _, _, _, _, guid = GetGuildRosterInfo(i)
         if name then
             local short, realm = name:match("^([^%-]+)%-(.+)$")
@@ -128,6 +128,7 @@ function Roster.Read()
                 rankName = rankName,
                 level = level,
                 className = className,
+                zone = (zone and zone ~= "") and zone or nil, -- offline: where the character logged out
                 classFile = classFile,
                 note = note or "",
                 officerNote = officerNote or "",

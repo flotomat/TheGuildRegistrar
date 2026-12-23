@@ -25,6 +25,8 @@ local COLUMNS = {
     { key = "profs", title = "COL_PROFESSIONS", width = 76, member = 110 },
     { key = "notes", title = "COL_NOTES", width = 150, member = 370 },
     { key = "rank", title = "COL_RANK", width = 124, member = 170 },
+    -- where the character is (offline: where it logged out); hidden by default, always in the tooltip
+    { key = "zone", title = "COL_ZONE", tooltip = "ZONE_HEADER_TOOLTIP", width = 110, member = 0, extra = true },
     { key = "hints", title = "COL_HINTS", width = 130, member = 0 },
     -- last login, at the very end, as narrow as "11M" / "jetzt"; `extra`: hidden by default in the
     -- officer view, the flexible columns make room for it
@@ -92,7 +94,7 @@ local function isOptionalColumn(col)
     if col.key == "expand" or col.key == "char" then
         return false
     elseif useMemberResults then
-        return col.member > 0 or col.key == "lastOnline"
+        return col.member > 0 or col.extra == true
     end
     return col.width > 0
 end
@@ -103,7 +105,7 @@ local function columnShown(key)
 end
 
 -- Guild window tab: fixed columns for the [+], level, role and profession icons and the last login;
--- character, notes and rank share the rest. Narrow frames drop the notes column (they stay in the
+-- character, notes, rank and (if switched on) the zone share the rest. Narrow frames drop the notes column (they stay in the
 -- tooltip), very narrow ones the level as well.
 local function compactWidths(width, hidden)
     local w = {}
@@ -122,6 +124,10 @@ local function compactWidths(width, hidden)
     end
     local function clamp(v, lo, hi)
         return math.max(lo, math.min(hi, math.floor(v)))
+    end
+    if not hidden.zone and rest >= 240 then
+        w.zone = clamp(rest * 0.22, 80, 150)
+        rest = rest - w.zone
     end
     if not hidden.notes and rest >= (hidden.rank and 220 or 310) then
         w.char = clamp(rest * 0.36, 130, 230)
@@ -355,6 +361,14 @@ local function charText(c)
     return name
 end
 
+-- Zone of a character; grey while offline (the place where it logged out).
+local function zoneText(c)
+    if not c or not c.zone then
+        return ""
+    end
+    return c.online and c.zone or ("|cff888888" .. c.zone .. "|r")
+end
+
 local function playerText(row)
     local p = row.player
     if not p then
@@ -507,7 +521,7 @@ local FIELD_LABELS = {
     char = "COL_CHARACTER", realm = "SEARCH_FIELD_REALM", note = "SEARCH_FIELD_NOTE",
     officerNote = "SEARCH_FIELD_OFFICER_NOTE", rank = "COL_RANK", class = "SEARCH_FIELD_CLASS",
     level = "COL_LEVEL", hints = "COL_HINTS", dungeonRoles = "COL_DUNGEON_ROLES",
-    professions = "TOOLTIP_PROFESSIONS",
+    professions = "TOOLTIP_PROFESSIONS", zone = "COL_ZONE",
 }
 
 local function rowFields(row)
@@ -542,6 +556,7 @@ local function rowFields(row)
         end
         add("rank", c.rankName, owner)
         add("class", c.className, owner)
+        add("zone", c.zone, owner)
         add("level", c.level and tostring(c.level), owner)
         add("dungeonRoles", W.RoleNames(c.dungeonRoles), owner)
         add("professions", W.ProfessionNames(c.professions), owner)
@@ -690,6 +705,9 @@ local function sortValue(row, key)
         local r = row.rank
         local order = { mismatch = 1, unmapped = 2, ok = 3, skipped = 4 }
         return r and order[r.state] or 5
+    elseif key == "zone" then
+        local zone = row.player and row.player.main.zone
+        return zone and ns.Text.key(zone) or "~"
     elseif key == "hints" then
         return -#rowAdvice(row)
     elseif key == "profs" then
@@ -762,12 +780,14 @@ local function charSortValue(c, key)
     elseif key == "roles" then
         local r = c.dungeonRoles
         return (r and r[1]) and (ROLE_ORDER[r[1]] * 10 + (r[2] and ROLE_ORDER[r[2]] or 0)) or nil
+    elseif key == "zone" then
+        return c.zone and ns.Text.key(c.zone) or nil
     elseif key == "lastOnline" then
         return c.offlineHours
     end
 end
 
-local CHAR_SORT_FALLBACK = { char = "~", notes = "~", profs = "~", roles = 99, lastOnline = 1e9 }
+local CHAR_SORT_FALLBACK = { char = "~", notes = "~", profs = "~", zone = "~", roles = 99, lastOnline = 1e9 }
 
 -- Sort value of a row whose main line is filtered out (greyed context): only its listed alts count,
 -- the best of them in sort direction. Row columns (status, Discord, rank, hints) stay as they are.
@@ -1032,6 +1052,9 @@ local function addCharLines(c, label)
         local names = #(c.dungeonRoles or {}) > 0 and W.RoleNames(c.dungeonRoles, true) or L.DROLE_NONE
         GameTooltip:AddLine(string.format("   %s: %s%s", L.COL_DUNGEON_ROLES_LONG, names,
             source("DROLE_SOURCE_", c.dungeonRoleSource)), 0.9, 0.9, 0.9, true)
+    end
+    if c.zone then
+        GameTooltip:AddLine(string.format("   %s: %s", c.online and L.COL_ZONE or L.ZONE_LAST, c.zone), 0.9, 0.9, 0.9)
     end
     -- how long ago the character was online
     if c.online then
@@ -2117,6 +2140,7 @@ local function updateRow(row, data)
         row.cols[COL_INDEX.profs]:SetText(W.ProfIcons(c.professions, iconSize))
         row.cols[COL_INDEX.notes]:SetText(notesText(c))
         row.cols[COL_INDEX.rank]:SetText(charRankText(parent, c))
+        row.cols[COL_INDEX.zone]:SetText(zoneText(c))
         row.cols[COL_INDEX.hints]:SetText(#(c.advice or {}) > 0 and ("|cffffaa44" .. shortList(c.advice) .. "|r") or "")
         row.cols[COL_INDEX.lastOnline]:SetText(W.LastOnlineShort(c))
         updateNoteButtons(row, parent, c)
@@ -2144,6 +2168,7 @@ local function updateRow(row, data)
     row.cols[COL_INDEX.profs]:SetText(data.player and W.ProfIcons(data.player.main.professions, iconSize) or "")
     row.cols[COL_INDEX.notes]:SetText(notesText(data.player and data.player.main))
     row.cols[COL_INDEX.rank]:SetText(rankText(data))
+    row.cols[COL_INDEX.zone]:SetText(zoneText(data.player and data.player.main))
     updateNoteButtons(row, data, data.player and data.player.main)
     local adv = memberMode() and {} or rowAdvice(data)
     row.cols[COL_INDEX.hints]:SetText(#adv > 0 and ("|cffffaa44" .. shortList(adv) .. "|r") or "")

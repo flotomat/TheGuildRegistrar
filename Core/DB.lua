@@ -51,7 +51,9 @@ function DB.Init()
     Util.fillDefaults(db.ui.memberFilters.status, ns.DEFAULT_FILTERS.status)
     -- columns hidden by the player, per view; personal: never part of the shared settings
     -- (false = shown on purpose, so that the defaults do not hide it again)
-    db.ui.hiddenColumns = Util.fillDefaults(db.ui.hiddenColumns or {}, { member = {}, officer = { lastOnline = true } })
+    db.ui.hiddenColumns = Util.fillDefaults(db.ui.hiddenColumns or {}, {
+        member = { zone = true }, officer = { lastOnline = true, zone = true },
+    })
     ns.db = db
 end
 

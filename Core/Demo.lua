@@ -74,6 +74,9 @@ local DEMO_OFFLINE = {
     { m = 7, d = 10 }, { d = 1, h = 6 }, { y = 2 },
 }
 
+-- zones of the demo characters (cycled)
+local DEMO_ZONES = { "Sturmwind", "Dunkelhain", "Schlingendorntal", "Eisenschmiede", "Westfall", "Tanaris" }
+
 function Demo.buildRoster()
     local list = {}
     local nOffline = 0
@@ -93,6 +96,7 @@ function Demo.buildRoster()
             rank = c.rank,
             rankName = Demo.RANKS[c.rank],
             level = c.level,
+            zone = DEMO_ZONES[(i - 1) % #DEMO_ZONES + 1],
             classFile = c.classFile,
             className = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.classFile]) or c.classFile,
             note = c.note,
