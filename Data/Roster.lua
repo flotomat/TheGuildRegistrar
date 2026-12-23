@@ -143,6 +143,18 @@ function Roster.Read()
     return list
 end
 
+-- Name for a whisper. fullName always contains a "-" (it is the key of the saved data), but WoW:
+-- Forever has no realm names: "First Last-" would not be found. Characters of the own realm are
+-- addressed by their name alone, others by "Name-Realm".
+function Roster.WhisperTarget(c)
+    local name = ns.Util.trim(c.name):gsub("%-+$", "")
+    local realm = ns.Util.trim(c.realm)
+    if realm == "" or realm == currentRealm() then
+        return name
+    end
+    return name .. "-" .. realm
+end
+
 -- Find the current roster index of a character (indexes change when the roster updates).
 function Roster.FindIndex(fullName)
     local n = GetNumGuildMembers and GetNumGuildMembers() or 0

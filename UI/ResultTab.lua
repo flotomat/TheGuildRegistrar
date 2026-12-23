@@ -1220,10 +1220,10 @@ end
 
 -- Context menu ------------------------------------------------------------------------
 
-local function whisper(name)
+local function whisper(c)
     local fn = (ChatFrameUtil and ChatFrameUtil.SendTell) or ChatFrame_SendTell
     if fn then
-        fn(name)
+        fn(ns.Roster.WhisperTarget(c))
     else
         ns.Engine.Print(L.WHISPER_UNAVAILABLE)
     end
@@ -1705,7 +1705,7 @@ local function addCharActions(items, row, c)
     end
 
     items[#items + 1] = entry(L.MENU_WHISPER .. ((c and c.online) and (" " .. W.ICON_ONLINE) or ""), function()
-        whisper(c.fullName)
+        whisper(c)
     end, naChar)
 end
 
@@ -1768,7 +1768,7 @@ local ASSIGN_COLUMNS = { expand = true, status = true, discord = true, char = tr
 local function openMemberMenu(row, c, isChild)
     local items = { { text = c and c.name or "?", isTitle = true } }
     items[#items + 1] = entry(L.MENU_WHISPER .. ((c and c.online) and (" " .. W.ICON_ONLINE) or ""), function()
-        whisper(c.fullName)
+        whisper(c)
     end, (not c and L.NA_NO_CHAR) or nil)
     items[#items + 1] = { text = L.MENU_COPY_NAMES, func = function()
         local lines = {}
